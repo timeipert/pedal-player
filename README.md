@@ -5,7 +5,7 @@ A minimal music player for live performance. It plays a fixed setlist of audio f
 - **Who it is for:** performers who need hands-free playback cues on stage, the helper who sets the phone up once, and developers who continue this project.
 - **Where to start:** the performer reads [Quick guide for the performer](#quick-guide-for-the-performer); the helper reads [Setup by a helper](#setup-by-a-helper); developers read [`android/README.md`](android/README.md) and the code map there.
 - **Languages:** German and English. The screen texts follow the language of the phone (or browser) and can be switched in the settings. The pedal signal log stays English on purpose, as it is a technical log.
-- **State 2026-11-28:** version 0.6.0 of the Android app and of the web app. Tested in an Android emulator and in a desktop browser with simulated key presses; **not tested on a real phone with a real pedal** (see [How it was checked](#how-it-was-checked-2026-11-28)).
+- **State 2026-11-28:** version 0.6.1 of the Android app and of the web app. Tested in an Android emulator and in a desktop browser with simulated key presses; **not tested on a real phone with a real pedal** (see [How it was checked](#how-it-was-checked-2026-11-28)).
 - **Authoritative files:** [`web/app.js`](web/app.js) (web behaviour), [`android/app/src/main/java/app/pedalplayer/`](android/app/src/main/java/app/pedalplayer/) (Android behaviour), this README (scope, decisions, open questions).
 
 ## Downloads

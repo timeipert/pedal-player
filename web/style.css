@@ -100,15 +100,17 @@ body.layer2 #pads button[data-action="layerToggle"] { background: var(--layer); 
 /* Track list */
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 6px; }
 #playlist { list-style: none; padding: 0; margin: 0; }
-#playlist li { display: flex; align-items: center; gap: 8px; padding: 10px 8px; border-bottom: 1px solid var(--line); font-size: 1.1rem; }
+#playlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 8px; border-bottom: 1px solid var(--line); font-size: 1.1rem; }
 #playlist li .num { width: 2.2em; color: var(--dim); text-align: right; }
-#playlist li .name { flex: 1; word-break: break-word; }
+#playlist li .name { flex: 1 1 8em; min-width: 0; overflow-wrap: break-word; }
 #playlist li .dur { color: var(--dim); font-variant-numeric: tabular-nums; }
 #playlist li.current { background: #1b2a1f; border-radius: 10px; }
 #playlist li.current .num::before { content: "▶ "; color: var(--play); }
 #playlist li.playing .name { color: var(--play); font-weight: 700; }
 #playlist li.broken .name { color: var(--stop); }
-#playlist li .edit { display: flex; gap: 4px; }
+/* Edit buttons: own line, only for the selected track, so the title keeps the whole width. */
+#playlist li .edit { display: none; flex: 1 0 100%; gap: 8px; justify-content: flex-end; }
+#playlist li.current .edit { display: flex; }
 #playlist .empty { color: var(--dim); }
 
 /* Setup cards */

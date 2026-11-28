@@ -58,6 +58,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pedalplayer.Action
@@ -270,7 +272,7 @@ private fun Queue(engine: PlayerEngine) {
                 "${engine.current + i + 1}. ${t.name}${if (bad) " ⚠" else ""}",
                 color = if (bad) StopRed else if (i == 0) Color.White else Dim,
                 fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 17.sp, maxLines = 1,
+                fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -535,7 +537,7 @@ private fun NowPanel(engine: PlayerEngine, state: AppState, tick: Int, compact: 
         }
         Text(
             now.title, Modifier.padding(top = 8.dp),
-            fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 31.sp else 38.sp, maxLines = 2,
+            fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 31.sp else 38.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text(fmt(now.positionMs), fontSize = 30.sp, fontFamily = FontFamily.Monospace)
@@ -609,26 +611,33 @@ private fun TrackList(engine: PlayerEngine, onDelete: (Int) -> Unit) {
         val selected = i == engine.current
         val playing = engine.isTrackPlaying(t.id)
         val bad = t.id in engine.problems
-        Row(
+        // Two lines: the title gets the whole width (the edit buttons used to squeeze it into a
+        // column of single letters on a narrow phone); the edit buttons show only for the selected track.
+        Column(
             Modifier.fillMaxWidth()
                 .background(if (selected) Color(0xFF1B2A1F) else Color.Transparent, RoundedCornerShape(10.dp))
                 .clickable { engine.select(i) }
                 .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(if (selected) "▶ ${i + 1}" else "${i + 1}", Modifier.width(44.dp), color = if (selected) PlayGreen else Dim, fontSize = 17.sp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    t.name, fontSize = 18.sp,
-                    color = if (bad) StopRed else if (playing) PlayGreen else Color.White,
-                    fontWeight = if (playing) FontWeight.Bold else FontWeight.Normal,
-                )
-                if (bad) Text(tr("⚠ file missing or not playable", "⚠ Datei fehlt oder nicht abspielbar"), color = StopRed, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (selected) "▶ ${i + 1}" else "${i + 1}", Modifier.widthIn(min = 44.dp), color = if (selected) PlayGreen else Dim, fontSize = 17.sp, maxLines = 1)
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        t.name, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = if (bad) StopRed else if (playing) PlayGreen else Color.White,
+                        fontWeight = if (playing) FontWeight.Bold else FontWeight.Normal,
+                    )
+                    if (bad) Text(tr("⚠ file missing or not playable", "⚠ Datei fehlt oder nicht abspielbar"), color = StopRed, fontSize = 12.sp)
+                }
+                Text(if (t.durationMs > 0) fmt(t.durationMs) else "", color = Dim, fontFamily = FontFamily.Monospace, maxLines = 1)
             }
-            Text(if (t.durationMs > 0) fmt(t.durationMs) else "", color = Dim, fontFamily = FontFamily.Monospace)
-            TextButton(onClick = { engine.moveTrack(i, -1) }) { Text("↑") }
-            TextButton(onClick = { engine.moveTrack(i, +1) }) { Text("↓") }
-            TextButton(onClick = { onDelete(i) }) { Text("✕", color = StopRed) }
+            if (selected) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { engine.moveTrack(i, -1) }) { Text(tr("↑ up", "↑ hoch")) }
+                    TextButton(onClick = { engine.moveTrack(i, +1) }) { Text(tr("↓ down", "↓ runter")) }
+                    TextButton(onClick = { onDelete(i) }) { Text(tr("✕ remove", "✕ entfernen"), color = StopRed) }
+                }
+            }
         }
     }
 }
