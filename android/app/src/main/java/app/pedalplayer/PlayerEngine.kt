@@ -310,7 +310,50 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         d.player.pause()
         d.player.seekTo(0)
         d.fading = false
+        // Natural end of the selected track with "start the next track automatically" on (and no
+        // crossfade that already did it): start the next track at once.
+        if (state.settings.autoAdvance && d.trackId == currentTrack()?.id && !anyPlaying() && current < tracks.size - 1) {
+            advance(null)
+            return
+        }
         afterStop(d)
+    }
+
+    /** Selects the next track and starts it; with [crossfadeSeconds] the playing track fades out meanwhile. */
+    private fun advance(crossfadeSeconds: Float?) {
+        chooseTrack(current + 1)
+        val next = tracks[current]
+        state.log("automatic next track: \"${next.name}\"" + (crossfadeSeconds?.let { " with a crossfade of $it s" } ?: ""))
+        startTrack(next, fromStart = true, fadeInOverride = crossfadeSeconds, crossfadeSeconds = crossfadeSeconds)
+        state.flash("⏭  " + tr("Next track (automatic)", "Nächster Titel (automatisch)"))
+        bump()
+    }
+
+    /**
+     * Every 100 ms: with automatic next track and crossfade both on, start the next track one
+     * crossfade length before the end of the playing one (at most half of a short track).
+     */
+    private val advanceWatcher = object : Runnable {
+        override fun run() {
+            try {
+                checkAutoAdvance()
+            } catch (t: Throwable) {
+                Log.e("PedalPlayer", "auto-advance", t)
+            }
+            main.postDelayed(this, 100)
+        }
+    }
+
+    private fun checkAutoAdvance() {
+        val s = state.settings
+        if (!s.autoAdvance || !s.crossfadeEnabled) return
+        val d = activeDeck() ?: return
+        if (d.trackId != currentTrack()?.id || current >= tracks.size - 1) return
+        val duration = d.player.duration
+        if (duration == C.TIME_UNSET || duration <= 0) return
+        val crossfadeMs = minOf((s.crossfadeSeconds * 1000).toLong(), duration / 2)
+        val remaining = duration - d.player.currentPosition
+        if (remaining in 1..crossfadeMs) advance(crossfadeMs / 1000f)
     }
 
     /** After a track ended or was faded out: select the next one (setting). */
@@ -749,5 +792,6 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
 
     init {
         main.postDelayed(watchdog, 1000)
+        main.postDelayed(advanceWatcher, 100)
     }
 }

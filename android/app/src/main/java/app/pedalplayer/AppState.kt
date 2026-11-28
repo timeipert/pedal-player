@@ -96,6 +96,8 @@ data class Settings(
     val crossfadeEnabled: Boolean = false,
     /** Length of that crossfade in seconds. */
     val crossfadeSeconds: Float = 3f,
+    /** At the end of a track the next one starts by itself (with the crossfade if that is on). */
+    val autoAdvance: Boolean = false,
 )
 
 /**
@@ -233,6 +235,7 @@ class AppState(context: Context) {
             .putBoolean("cueNextAfterStop", s.cueNextAfterStop)
             .putBoolean("crossfadeEnabled", s.crossfadeEnabled)
             .putFloat("crossfadeSeconds", s.crossfadeSeconds)
+            .putBoolean("autoAdvance", s.autoAdvance)
             .apply()
     }
 
@@ -248,6 +251,7 @@ class AppState(context: Context) {
             cueNextAfterStop = prefs.getBoolean("cueNextAfterStop", d.cueNextAfterStop),
             crossfadeEnabled = prefs.getBoolean("crossfadeEnabled", d.crossfadeEnabled),
             crossfadeSeconds = prefs.getFloat("crossfadeSeconds", d.crossfadeSeconds),
+            autoAdvance = prefs.getBoolean("autoAdvance", d.autoAdvance),
         )
     }
 

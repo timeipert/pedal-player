@@ -2,7 +2,7 @@
 // Keeps a copy of the app files so the player also opens without a network
 // (for example in airplane mode on stage). Network first, cache as fallback,
 // so a changed version is picked up whenever a network is available.
-const CACHE = 'pedal-player-v5';
+const CACHE = 'pedal-player-v6';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

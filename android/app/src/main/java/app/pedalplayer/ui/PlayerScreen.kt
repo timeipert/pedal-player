@@ -741,6 +741,18 @@ private fun SettingsSection(state: AppState) {
             color = Dim, fontSize = 13.sp,
         )
     }
+    Toggle(tr("Start the next track automatically at the end of a track", "Nächsten Titel am Ende eines Titels automatisch starten"), s.autoAdvance) {
+        state.updateSettings(s.copy(autoAdvance = it))
+    }
+    if (s.autoAdvance) {
+        Text(
+            tr(
+                "With the crossfade switched on, the next track starts one crossfade length before the end (at most half of a short track). Without it, the next track starts when the current one ends.",
+                "Bei eingeschaltetem Überblenden beginnt der nächste Titel eine Überblendzeit vor dem Ende (bei kurzen Titeln höchstens die halbe Länge). Ohne Überblenden startet er, wenn der aktuelle endet.",
+            ),
+            color = Dim, fontSize = 13.sp,
+        )
+    }
     Toggle(tr("After a track ends or fades out, select the next track", "Nach Ende oder Ausblenden den nächsten Titel auswählen"), s.cueNextAfterStop) {
         state.updateSettings(s.copy(cueNextAfterStop = it))
     }

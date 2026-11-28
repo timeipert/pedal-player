@@ -96,6 +96,7 @@ const DEFAULT_SETTINGS = {
   layerTimeoutSec: 10, // layer 2 returns to layer 1 after this idle time (0 = never)
   crossfade: 'off', // 'on' | 'off': Next/Previous while playing fades the old track out while the new one fades in
   crossfadeSeconds: 3, // length of that crossfade
+  autoAdvance: 'off', // 'on' | 'off': at the end of a track the next one starts by itself (crossfaded if crossfade is on)
   nextWhilePlaying: 'switch', // 'switch' | 'cue'
   afterStop: 'cueNext', // 'cueNext' | 'stay'
 };
@@ -322,8 +323,41 @@ function silenceVoice(v, seconds, reset, onDone, equalPower) {
 function onEnded(v) {
   v.fading = false;
   resetPosition(v);
+  // Natural end of the selected track with "next track automatically" on (and no crossfade that
+  // already did it): start the next track at once.
+  if (settings.autoAdvance === 'on' && v.track === tracks[current] && ![...voices.values()].some(isPlaying) && current < tracks.length - 1) {
+    advance(undefined);
+    render();
+    return;
+  }
   afterStop(v);
   render();
+}
+
+/** Selects the next track and starts it; with `crossfadeSeconds` the playing track fades out meanwhile. */
+function advance(crossfadeSeconds) {
+  setCurrent(current + 1);
+  syncVoices();
+  const v = currentVoice();
+  if (!v) return;
+  logKey(`automatic next track: ${escapeHtml(v.track.name)}${crossfadeSeconds ? ` with a crossfade of ${crossfadeSeconds} s` : ''}`);
+  startVoice(v, true, crossfadeSeconds, crossfadeSeconds);
+  flash(`⏭ ${tr('Next track (automatic)', 'Nächster Titel (automatisch)')}`);
+}
+
+/**
+ * Every 100 ms: with automatic next track and crossfade both on, start the next track one crossfade
+ * length before the end of the playing one (at most half of a short track).
+ */
+function autoAdvanceTick() {
+  if (settings.autoAdvance !== 'on' || settings.crossfade !== 'on') return;
+  const v = activeVoice();
+  if (!v || v.track !== tracks[current] || current >= tracks.length - 1) return;
+  const duration = v.audio.duration;
+  if (!isFinite(duration) || duration <= 0) return;
+  const crossfade = Math.min(settings.crossfadeSeconds, duration / 2);
+  const remaining = duration - v.audio.currentTime;
+  if (remaining > 0 && remaining <= crossfade) advance(crossfade);
 }
 
 /** After a track ended or was faded out: optionally select the next one. */
@@ -1187,6 +1221,13 @@ function init() {
     renderStatus();
   }, 250);
   setInterval(watchdog, 1000);
+  setInterval(() => {
+    try {
+      autoAdvanceTick();
+    } catch (e) {
+      reportError(tr('Unexpected error', 'Unerwarteter Fehler'), e);
+    }
+  }, 100);
   setInterval(() => $('#setup').offsetParent !== null && renderPreflight(), 2000);
 
   navigator.getBattery?.().then((b) => {

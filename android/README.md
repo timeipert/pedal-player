@@ -3,7 +3,7 @@
 Native Android version of the Pedal Player: a minimal setlist player for live performance, operated with a Bluetooth foot pedal that acts as a keyboard (for example the M-VAVE Chocolate in its keyboard modes). It has the same controls and behaviour as the web app in [`../web/`](../web/); the overview, the terms, the quick guide, the failure scenarios and the show checklist are in the [main README](../README.md).
 
 - **Who it is for:** developers who build or change the app. Users read the main README.
-- **State 2026-11-28:** version 0.4.0 (versionCode 5), minSdk 29 (Android 10), targetSdk 35. Tested in the Android emulator; not tested on a real phone with a real pedal.
+- **State 2026-11-28:** version 0.5.0 (versionCode 6), minSdk 29 (Android 10), targetSdk 35. Tested in the Android emulator; not tested on a real phone with a real pedal.
 - **Download:** the signed APK is attached to the [latest release](https://github.com/timeipert/pedal-player/releases/latest).
 - **Authoritative files:** the Kotlin sources in [`app/src/main/java/app/pedalplayer/`](app/src/main/java/app/pedalplayer/) and this README.
 
@@ -44,6 +44,7 @@ Native Android version of the Pedal Player: a minimal setlist player for live pe
 | Every visible text is written as `tr(english, german)` next to its translation; the language is Compose state. | Texts and translations stay together, the choice follows the phone's language, and a switch in the settings redraws the screen at once. The pedal signal log stays English (technical). |
 | Crossfade on Next/Previous: the old deck fades out while the new deck fades in, both with the equal-power curve; with both decks busy the deck that is already fading is reused. | Two decks already exist for this; a second press during a fade must not pile up more players. |
 | The volume stays at 0 after a fade; the next start ramps it up over 30 ms. | Setting it to 1 right after `pause()` let audio that was still in the output buffer play at full volume (a plop at the end of a fade). |
+| Automatic next track: a 100 ms watcher starts the next track one crossfade length before the end (capped at half of a short track); without crossfade, `onEnded` starts it at the natural end. | The player needs the position of the playing track at that precision; the 1 s watchdog is too coarse. `onEnded` of a track that was already crossfaded out does nothing (it is no longer the selected track). |
 | Audio output with 8 times the minimum PCM buffer (default 4) and an underrun counter. | A larger buffer rides out short delays of the player; the counter shows whether the player or the Bluetooth link causes stutter. |
 | Release signing key outside the repository (`~/.android/pedalplayer-release.properties`); without it the build falls back to the debug key. | A published APK needs a stable key; the key must never be committed. |
 | Screen stays on while the app is open (`FLAG_KEEP_SCREEN_ON`); the activity may show over the lock screen. | Keyboard keys only reach a visible app. |
@@ -95,6 +96,7 @@ Emulator: Android 15 (API 35, arm64), Pixel 6 profile, release APK. Keys were in
 | Volume, battery and Do Not Disturb entries in the pre-show check | passed (values shown; not every state provoked) |
 | Language: app locale set to German shows German texts (automatic choice); the settings switch changes to English and back; German pre-show dialog | passed |
 | Crossfade (3 s) on Next while playing: two `AudioTrack`s are `started` at 1.2 s, only the new one at 4.2 s (checked with `dumpsys audio`) | passed |
+| Automatic next track with crossfade (3 s): two `AudioTrack`s are `started` in the last 3 seconds of track 2, then only one; without crossfade the next track starts at the end; after the last track nothing continues | passed |
 | Audio diagnostics: underrun counter 0, outputs "Phone speaker", format of the selected file | passed (an emulator without sound; real underruns not provoked) |
 | Connect/disconnect detection of a Bluetooth keyboard, "PEDAL DISCONNECTED" banner | **not tested** (needs a real keyboard) |
 | Playback error retry, stall watchdog, missing-file flag after deleting a file | **not tested** (code built; the faults could not be provoked) |

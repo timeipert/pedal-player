@@ -105,6 +105,11 @@
             </select></label>
           <label><span data-de="Überblendzeit (Sekunden)">Crossfade length (seconds)</span>
             <input type="number" id="set-crossfadeSeconds" min="0.5" max="15" step="0.5" inputmode="decimal"></label>
+          <label><span data-de="Nächsten Titel am Ende eines Titels automatisch starten (mit Überblenden, wenn es an ist)">Start the next track automatically at the end of a track (crossfaded if crossfade is on)</span>
+            <select id="set-autoAdvance">
+              <option value="off" data-de="aus">off</option>
+              <option value="on" data-de="an">on</option>
+            </select></label>
           <label><span data-de="Nachdem ein Titel endet oder ausgeblendet wurde">After a track ends or is faded out</span>
             <select id="set-afterStop">
               <option value="cueNext" data-de="den nächsten Titel auswählen">select the next track</option>
