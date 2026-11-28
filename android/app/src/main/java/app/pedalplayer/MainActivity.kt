@@ -1,0 +1,177 @@
+package app.pedalplayer
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.input.InputManager
+import android.os.Build
+import android.provider.Settings
+import android.os.Bundle
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import app.pedalplayer.ui.PlayerScreen
+import app.pedalplayer.ui.ScreenActions
+
+/**
+ * The only screen. It forwards every key event to [PedalInput] before the view
+ * hierarchy sees it, keeps the screen on, watches for the pedal connecting and
+ * disconnecting, and switches show mode on and off.
+ */
+class MainActivity : ComponentActivity() {
+    private val app get() = application as PedalPlayerApp
+    private lateinit var inputManager: InputManager
+
+    private val deviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = refreshKeyboards()
+        override fun onInputDeviceRemoved(deviceId: Int) = refreshKeyboards()
+        override fun onInputDeviceChanged(deviceId: Int) = refreshKeyboards()
+    }
+
+    private val pickAudio = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        app.engine.importTracks(uris)
+    }
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { app.engine.importFolder(it) }
+    }
+    private val createBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let { app.engine.exportBackup(it) }
+    }
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { app.engine.importBackup(it) }
+    }
+    private var showRestored = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // The pedal only reaches a visible app, so the screen must never turn off by itself.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // If the phone is locked but the screen is on, the player stays visible and keeps getting keys.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        startForegroundService(Intent(this, PlaybackService::class.java))
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (app.state.showMode) {
+                    Toast.makeText(this@MainActivity, "Leave show mode first", Toast.LENGTH_SHORT).show()
+                } else {
+                    moveTaskToBack(true) // keep the player alive instead of closing it
+                }
+            }
+        })
+
+        inputManager = getSystemService(InputManager::class.java)
+        inputManager.registerInputDeviceListener(deviceListener, null)
+        refreshKeyboards()
+
+        // Nothing on screen may take keyboard focus. Otherwise Android uses the first key
+        // pressed after a screen touch only to leave "touch mode" and give a button the focus,
+        // and that key never reaches dispatchKeyEvent (found in the emulator, 2026-11-28).
+        // With no focusable view the pedal key always arrives. Taps still work as usual.
+        (window.decorView as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+
+        setContent {
+            PlayerScreen(
+                engine = app.engine,
+                state = app.state,
+                input = app.input,
+                actions = ScreenActions(
+                    toggleShowMode = { setShowMode(!app.state.showMode) },
+                    importFiles = { pickAudio.launch(arrayOf("audio/*")) },
+                    importFolder = { pickFolder.launch(null) },
+                    backup = { createBackup.launch("PedalPlayer-backup.zip") },
+                    restore = { pickBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    batterySettings = { openBatterySettings() },
+                    quit = ::quit,
+                ),
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // After a restart (also after a crash) the player comes back in show mode if it was in show mode.
+        if (!showRestored) {
+            showRestored = true
+            if (app.state.wasShowMode()) setShowMode(true)
+        }
+    }
+
+    private fun openBatterySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (e: Exception) {
+            app.state.showError("The battery settings could not be opened: ${e.message}", e)
+        }
+    }
+
+    override fun onDestroy() {
+        inputManager.unregisterInputDeviceListener(deviceListener)
+        super.onDestroy()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        app.input.handle(event) || super.dispatchKeyEvent(event)
+
+    private fun refreshKeyboards() {
+        val names = inputManager.inputDeviceIds.toList()
+            .mapNotNull { InputDevice.getDevice(it) }
+            .filter { !it.isVirtual && it.isExternal && it.supportsSource(InputDevice.SOURCE_KEYBOARD) }
+            .map { it.name }
+            .distinct()
+        val state = app.state
+        if (names.isEmpty() && state.keyboards.isNotEmpty()) {
+            state.log("pedal disconnected: ${state.keyboards.joinToString()}")
+            if (state.showMode) state.pedalLost = true
+        }
+        if (names.isNotEmpty() && state.keyboards.isEmpty()) state.log("pedal connected: ${names.joinToString()}")
+        if (names.isNotEmpty()) state.pedalLost = false
+        state.keyboards = names
+    }
+
+    private fun setShowMode(on: Boolean) {
+        app.state.showMode = on
+        app.state.saveShowMode(on)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+            // Screen pinning: Android asks once for confirmation; afterwards no other app can come to the front.
+            try {
+                startLockTask()
+            } catch (e: Exception) {
+                app.state.log("screen pinning not available: ${e.message}")
+            }
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            try {
+                stopLockTask()
+            } catch (_: Exception) {
+            }
+            app.state.pedalLost = false
+        }
+    }
+
+    private fun quit() {
+        app.engine.stopAll()
+        stopService(Intent(this, PlaybackService::class.java))
+        finishAndRemoveTask()
+    }
+}

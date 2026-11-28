@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>Pedal Player</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Status bar: audio engine, screen wake lock, last pedal signal, pedal layer, mode switch -->
+  <header id="statusbar">
+    <span class="chip" id="chip-audio">Audio: –</span>
+    <span class="chip" id="chip-wake">Screen: –</span>
+    <span class="chip" id="chip-pedal">Pedal: no signal</span>
+    <span class="chip" id="chip-layer">Layer 1</span>
+    <span class="chip" id="chip-battery" hidden></span>
+    <button id="btn-mode" class="mode-btn">Start show mode</button>
+  </header>
+
+  <main>
+    <!-- What is playing, large enough to read from a distance -->
+    <section id="now">
+      <div class="now-top">
+        <span id="now-state" class="state state-stopped">STOPPED</span>
+        <span id="now-layer" class="layer-badge" hidden>LAYER 2</span>
+        <span id="flash" aria-live="assertive"></span>
+      </div>
+      <div id="now-title">No tracks loaded</div>
+      <div id="now-times"><span id="now-elapsed">0:00</span><span id="now-remaining">-0:00</span></div>
+      <div id="now-progress"><div id="now-progress-bar"></div></div>
+      <div id="now-next">Next: –</div>
+      <div id="now-position"></div>
+    </section>
+
+    <!-- On-screen buttons: backup when the pedal fails -->
+    <section id="pads"></section>
+
+    <!-- Show mode only: the current track and the two after it -->
+    <ol id="queue"></ol>
+
+    <section id="tracks" class="full">
+      <div class="section-head">
+        <h2>Tracks</h2>
+        <label class="file-btn setup-only">Add audio files
+          <input id="file-input" type="file" accept="audio/*" multiple hidden>
+        </label>
+      </div>
+      <ol id="playlist"></ol>
+    </section>
+
+    <div id="setup" class="setup-only full">
+      <details class="card" open>
+        <summary>Pre-show check</summary>
+        <ul id="preflight"></ul>
+        <p class="hint">Red entries can stop the show; yellow ones are worth a look. The check is shown again when show mode starts.</p>
+      </details>
+
+      <details class="card">
+        <summary>Pedal mapping and layers</summary>
+        <p class="hint">Tap <b>Learn</b>, then press one pedal or two pedals at the same time. Layer 2 only
+          <i>overrides</i> layer 1: an input without an entry in layer 2 does what it does in layer 1.
+          Defaults follow the M-VAVE Chocolate modes "Keyboard A" (arrow keys) and "Keyboard B"
+          (Page Up, Page Down, Space, Enter).</p>
+        <div id="mapping"></div>
+        <button id="btn-reset-mapping" class="small">Reset mapping of both layers to defaults</button>
+      </details>
+
+      <details class="card">
+        <summary>Settings</summary>
+        <div id="settings" class="settings">
+          <label>Fade-out duration (seconds)
+            <input type="number" id="set-fadeSeconds" min="0.5" max="30" step="0.5" inputmode="decimal"></label>
+          <label>Fade-in duration (seconds, 0 = no fade-in on normal Play)
+            <input type="number" id="set-fadeInSeconds" min="0" max="10" step="0.5" inputmode="decimal"></label>
+          <label>Window for two pedals pressed together (ms)
+            <input type="number" id="set-chordMs" min="20" max="400" step="10" inputmode="numeric"></label>
+          <label>Ignore a repeated press within (ms)
+            <input type="number" id="set-debounceMs" min="0" max="1000" step="10" inputmode="numeric"></label>
+          <label>Return to layer 1 after this many idle seconds (0 = never)
+            <input type="number" id="set-layerTimeoutSec" min="0" max="120" step="1" inputmode="numeric"></label>
+          <label>Next / Previous while a track plays
+            <select id="set-nextWhilePlaying">
+              <option value="switch">switch and play the new track at once</option>
+              <option value="cue">only select it; Play starts it</option>
+            </select></label>
+          <label>After a track ends or is faded out
+            <select id="set-afterStop">
+              <option value="cueNext">select the next track</option>
+              <option value="stay">stay on the same track</option>
+            </select></label>
+        </div>
+      </details>
+
+      <details class="card">
+        <summary>Android app and install</summary>
+        <p class="hint">An Android app (APK file) is more robust than this web page: it keeps playing in the
+          background and stores the tracks inside the app.
+          <a href="https://github.com/timeipert/pedal-player/releases/latest" target="_blank" rel="noopener">Download the latest APK</a>.</p>
+        <p class="hint">To use this page like an app: in Chrome (Android) open the menu and choose "Install app" or
+          "Add to Home screen"; in Safari (iPhone) tap Share, then "Add to Home Screen".</p>
+      </details>
+
+      <details class="card">
+        <summary>Pedal signal log</summary>
+        <p class="hint">Every key the pedal sends appears here. It shows which keys a pedal mode sends
+          and whether two pressed pedals arrive as two keys or as one combined key.</p>
+        <ol id="keylog"></ol>
+      </details>
+    </div>
+  </main>
+
+  <!-- Shown while a pedal is being learned -->
+  <div id="learn-overlay" hidden>
+    <div class="learn-box">
+      <div id="learn-title">Press the pedal(s) for …</div>
+      <div id="learn-keys">waiting …</div>
+      <button id="learn-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <div id="error-banner" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

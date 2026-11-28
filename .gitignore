@@ -1,0 +1,4 @@
+# Local tooling and build output; release files go to GitHub Releases, not into the repository.
+.claude/
+*.apk
+.DS_Store
