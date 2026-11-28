@@ -67,8 +67,12 @@ import app.pedalplayer.Level
 import app.pedalplayer.PedalInput
 import app.pedalplayer.PlayerEngine
 import app.pedalplayer.batteryInfo
+import app.pedalplayer.outputDevicesText
 import app.pedalplayer.runPreflight
 import app.pedalplayer.tr
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** Everything the screen can ask the activity to do. */
@@ -339,6 +343,7 @@ private fun SetupLayout(
             }
         }
 
+        Section(tr("Audio diagnostics (choppy sound)", "Audio-Diagnose (Ruckeln im Ton)")) { DiagnosticsSection(state, engine, tick) }
         Section(tr("Pedal mapping and layers", "Pedal-Belegung und Ebenen")) { MappingSection(state, input) }
         Section(tr("Settings", "Einstellungen")) { SettingsSection(state) }
 
@@ -426,6 +431,7 @@ private fun StatusRow(state: AppState, tick: Int, onToggleShow: () -> Unit) {
         if (state.effectiveLayer == 2) Chip(if (state.layerOnce) tr("LAYER 2 · next press", "EBENE 2 · nächster Tritt") else tr("LAYER 2", "EBENE 2"), LayerPurple, filled = true)
         else Chip(tr("Layer 1", "Ebene 1"), Dim)
         Chip(if (state.volumePercent == 0) tr("VOLUME 0", "LAUTSTÄRKE 0") else tr("Vol ${state.volumePercent}%", "Lautst. ${state.volumePercent} %"), if (state.volumePercent == 0) StopRed else if (state.volumePercent < 30) FadeOrange else Dim)
+        if (state.underruns > 0) Chip(tr("Underruns: ${state.underruns}", "Aussetzer: ${state.underruns}"), FadeOrange)
         val (battery, charging) = remember(tick / 25) { batteryInfo(context) }
         if (!charging && battery < 30) Chip(tr("Battery $battery%", "Akku $battery %"), if (battery < 15) StopRed else FadeOrange)
 
@@ -592,6 +598,47 @@ private fun TrackList(engine: PlayerEngine, onDelete: (Int) -> Unit) {
     }
 }
 
+/** Helps to find out whether choppy sound comes from the player or from the Bluetooth link. */
+@Composable
+private fun DiagnosticsSection(state: AppState, engine: PlayerEngine, tick: Int) {
+    val context = LocalContext.current
+    val outputs = remember(tick / 10) { outputDevicesText(context) }
+    val format = remember(tick / 5, engine.version) { engine.audioFormatText() }
+    Text(
+        tr("Underruns of the player: ${state.underruns}", "Aussetzer des Players: ${state.underruns}"),
+        fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (state.underruns > 0) FadeOrange else Color.White,
+    )
+    if (state.lastUnderrunAt > 0) {
+        val at = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(state.lastUnderrunAt))
+        Text(tr("last one at $at", "zuletzt um $at"), color = Dim, fontSize = 14.sp)
+    }
+    OutlinedButton(onClick = { state.underruns = 0; state.lastUnderrunAt = 0L }) { Text(tr("Reset counter", "Zähler zurücksetzen")) }
+    Text(tr("Audio outputs available: $outputs", "Verfügbare Audio-Ausgänge: $outputs"), Modifier.padding(top = 8.dp), fontSize = 15.sp)
+    Text(tr("Format of the selected track: $format", "Format des gewählten Titels: $format"), fontSize = 15.sp)
+    if (outputs.contains("Bluetooth") && state.keyboards.isNotEmpty()) {
+        Text(
+            tr(
+                "Bluetooth headphones and the Bluetooth pedal are both active. They share the same radio band (2.4 GHz) and can disturb each other.",
+                "Bluetooth-Kopfhörer und das Bluetooth-Pedal sind beide aktiv. Sie teilen sich dasselbe Funkband (2,4 GHz) und können sich gegenseitig stören.",
+            ),
+            Modifier.padding(top = 6.dp), color = FadeOrange, fontSize = 14.sp,
+        )
+    }
+    Text(
+        tr(
+            "How to read this: play a track for a few minutes. If you hear dropouts but the counter stays at 0, the player delivered " +
+                "the audio in time and the cause is the Bluetooth link or the headphones. Compare: phone speaker only; headphones with " +
+                "the pedal switched off; wired headphones. If the counter rises together with the dropouts, the phone could not keep " +
+                "up: close other apps and try the file in a lower bitrate.",
+            "So liest man das: einen Titel einige Minuten spielen. Hört man Aussetzer, aber der Zähler bleibt bei 0, hat der Player " +
+                "den Ton rechtzeitig geliefert, und die Ursache liegt in der Bluetooth-Verbindung oder im Kopfhörer. Vergleichen: nur " +
+                "Handy-Lautsprecher; Kopfhörer mit ausgeschaltetem Pedal; Kopfhörer am Kabel. Steigt der Zähler zusammen mit den " +
+                "Aussetzern, kommt das Handy nicht hinterher: andere Apps schließen und die Datei mit niedrigerer Bitrate probieren.",
+        ),
+        Modifier.padding(top = 8.dp), color = Dim, fontSize = 13.sp,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MappingSection(state: AppState, input: PedalInput) {
@@ -678,6 +725,21 @@ private fun SettingsSection(state: AppState) {
         { state.updateSettings(s.copy(layerTimeoutSec = (s.layerTimeoutSec + 1).coerceAtMost(120))) })
     Toggle(tr("Next/Previous while playing starts the new track at once", "Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort"), s.switchWhilePlaying) {
         state.updateSettings(s.copy(switchWhilePlaying = it))
+    }
+    Toggle(tr("Crossfade on Next/Previous while playing", "Überblenden bei Weiter/Zurück während der Wiedergabe"), s.crossfadeEnabled) {
+        state.updateSettings(s.copy(crossfadeEnabled = it))
+    }
+    if (s.crossfadeEnabled) {
+        Stepper(tr("Crossfade length", "Überblendzeit"), "%.1f s".format(s.crossfadeSeconds),
+            { state.updateSettings(s.copy(crossfadeSeconds = (s.crossfadeSeconds - 0.5f).coerceAtLeast(0.5f))) },
+            { state.updateSettings(s.copy(crossfadeSeconds = (s.crossfadeSeconds + 0.5f).coerceAtMost(15f))) })
+        Text(
+            tr(
+                "The crossfade only applies while a track plays and the setting \"Next/Previous while playing starts the new track at once\" is on.",
+                "Das Überblenden gilt nur, solange ein Titel spielt und „Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort“ eingeschaltet ist.",
+            ),
+            color = Dim, fontSize = 13.sp,
+        )
     }
     Toggle(tr("After a track ends or fades out, select the next track", "Nach Ende oder Ausblenden den nächsten Titel auswählen"), s.cueNextAfterStop) {
         state.updateSettings(s.copy(cueNextAfterStop = it))

@@ -94,6 +94,8 @@ const DEFAULT_SETTINGS = {
   chordMs: 80, // two key presses closer than this count as "pressed together"
   debounceMs: 150, // a second identical press within this time is ignored
   layerTimeoutSec: 10, // layer 2 returns to layer 1 after this idle time (0 = never)
+  crossfade: 'off', // 'on' | 'off': Next/Previous while playing fades the old track out while the new one fades in
+  crossfadeSeconds: 3, // length of that crossfade
   nextWhilePlaying: 'switch', // 'switch' | 'cue'
   afterStop: 'cueNext', // 'cueNext' | 'stay'
 };
@@ -235,15 +237,30 @@ const isPlaying = (v) => !!v && !v.audio.paused && !v.audio.ended;
  * Move the gain of a voice to `target` over `seconds`. `from` sets the start value
  * explicitly; it is needed when the gain was just set in the same moment (a fade-in
  * starts from 0), because the audio thread has not applied that value yet and
- * `gain.value` would still return the old one.
+ * `gain.value` would still return the old one. With `equalPower` the curve follows a
+ * quarter sine or cosine, so that the old and the new track of a crossfade together keep
+ * the same loudness (linear ramps would dip by about 3 dB in the middle).
  */
-function rampGain(v, target, seconds, from) {
+function rampGain(v, target, seconds, from, equalPower) {
   const g = v.gain.gain;
   const now = ctx.currentTime;
   g.cancelScheduledValues(now);
-  g.setValueAtTime(from ?? g.value, now);
-  if (seconds <= 0) g.setValueAtTime(target, now);
-  else g.linearRampToValueAtTime(target, now + seconds);
+  const start = from ?? g.value;
+  g.setValueAtTime(start, now);
+  if (seconds <= 0) {
+    g.setValueAtTime(target, now);
+    return;
+  }
+  if (!equalPower) {
+    g.linearRampToValueAtTime(target, now + seconds);
+    return;
+  }
+  const steps = 32; // many short linear segments approximate the curve and stay cancelable
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const value = target < start ? target + (start - target) * Math.cos((t * Math.PI) / 2) : start + (target - start) * Math.sin((t * Math.PI) / 2);
+    g.linearRampToValueAtTime(value, now + seconds * t);
+  }
 }
 
 function resetPosition(v) {
@@ -256,12 +273,14 @@ function resetPosition(v) {
 
 /**
  * Start or resume a voice; every other voice that plays and does not fade stops.
- * `fadeInOverride` (seconds) forces a fade-in, used by the "Play with fade-in" action.
+ * `fadeInOverride` (seconds) forces a fade-in, used by the "Play with fade-in" action and by crossfades
+ * (which pass the same length as `crossfadeSeconds`).
  * Without it the "Fade-in" setting applies, and only to a track that starts at 0:00.
  */
-function startVoice(v, fromStart, fadeInOverride) {
+function startVoice(v, fromStart, fadeInOverride, crossfadeSeconds) {
+  // With crossfadeSeconds the other voice fades out over that time instead of stopping at once.
   for (const other of voices.values()) {
-    if (other !== v && isPlaying(other) && !other.fading) silenceVoice(other, 0.05, true);
+    if (other !== v && isPlaying(other) && !other.fading) silenceVoice(other, crossfadeSeconds ?? 0.05, true, undefined, crossfadeSeconds != null);
   }
   clearTimeout(v.timer);
   v.token++;
@@ -269,7 +288,7 @@ function startVoice(v, fromStart, fadeInOverride) {
   if (fromStart) resetPosition(v);
   const fadeIn = fadeInOverride ?? settings.fadeInSeconds;
   const fades = fadeInOverride != null ? fadeIn > 0 : fadeIn > 0 && v.audio.currentTime < 0.05;
-  if (fades) rampGain(v, 1, fadeIn, 0);
+  if (fades) rampGain(v, 1, fadeIn, 0, crossfadeSeconds != null);
   else rampGain(v, 1, 0.02);
   const p = v.audio.play();
   if (p) p.catch((err) => reportError(tr(`Playback of "${v.track.name}" was blocked. Tap the screen or press a pedal`, `Wiedergabe von „${v.track.name}“ wurde blockiert. Bildschirm antippen oder Pedal drücken`), err));
@@ -281,18 +300,20 @@ function startVoice(v, fromStart, fadeInOverride) {
  * `reset` moves it back to the start. The token makes sure that a later start
  * of the same voice is not paused by this (older) timer.
  */
-function silenceVoice(v, seconds, reset, onDone) {
+function silenceVoice(v, seconds, reset, onDone, equalPower) {
   clearTimeout(v.timer);
   const token = ++v.token;
   const dur = Math.max(seconds, 0.03);
   v.fading = seconds > 0.1;
-  rampGain(v, 0, dur);
+  rampGain(v, 0, dur, undefined, equalPower);
   v.timer = setTimeout(() => {
     if (v.token !== token) return;
     v.audio.pause();
     if (reset) resetPosition(v);
     v.fading = false;
-    rampGain(v, 1, 0);
+    // The gain stays at 0 here on purpose. Setting it back to 1 right after pause() would let the
+    // tail of audio that is still in the output buffer play at full volume: an audible plop.
+    // startVoice() raises it again with a short ramp.
     if (onDone) onDone();
     render();
   }, dur * 1000 + 30);
@@ -392,7 +413,8 @@ function move(delta) {
   syncVoices();
   if (settings.nextWhilePlaying === 'switch' && wasPlaying) {
     const v = currentVoice();
-    if (v) startVoice(v, true);
+    const cf = settings.crossfade === 'on' ? settings.crossfadeSeconds : undefined;
+    if (v) startVoice(v, true, cf, cf);
   }
 }
 

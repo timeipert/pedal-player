@@ -5,7 +5,7 @@ A minimal music player for live performance. It plays a fixed setlist of audio f
 - **Who it is for:** performers who need hands-free playback cues on stage, the helper who sets the phone up once, and developers who continue this project.
 - **Where to start:** the performer reads [Quick guide for the performer](#quick-guide-for-the-performer); the helper reads [Setup by a helper](#setup-by-a-helper); developers read [`android/README.md`](android/README.md) and the code map there.
 - **Languages:** German and English. The screen texts follow the language of the phone (or browser) and can be switched in the settings. The pedal signal log stays English on purpose, as it is a technical log.
-- **State 2026-11-28:** version 0.3.0 of the Android app and of the web app. Tested in an Android emulator and in a desktop browser with simulated key presses; **not tested on a real phone with a real pedal** (see [How it was checked](#how-it-was-checked-2026-11-28)).
+- **State 2026-11-28:** version 0.4.0 of the Android app and of the web app. Tested in an Android emulator and in a desktop browser with simulated key presses; **not tested on a real phone with a real pedal** (see [How it was checked](#how-it-was-checked-2026-11-28)).
 - **Authoritative files:** [`web/app.js`](web/app.js) (web behaviour), [`android/app/src/main/java/app/pedalplayer/`](android/app/src/main/java/app/pedalplayer/) (Android behaviour), this README (scope, decisions, open questions).
 
 ## Downloads
@@ -30,6 +30,8 @@ The Android app is the recommended version for a show. The web version has the s
 - **PWA (Progressive Web App):** a web page that can be added to the home screen and opens like an app, also offline.
 - **APK:** the installation file of an Android app. Installing it without an app store is called sideloading.
 - **Wake lock:** a browser feature that keeps the screen switched on.
+- **Crossfade:** the old track fades out while the new one fades in at the same time. The player uses an equal-power curve (quarter sine and cosine), which keeps the loudness constant during the transition.
+- **Underrun:** the audio output ran out of data because the player did not deliver it in time. Android reports it; the Android app counts it (see "Audio diagnostics").
 
 ## Quick guide for the performer
 
@@ -59,7 +61,7 @@ After the helper has set up the phone once (see below), the player opens straigh
 |---|---|---|---|
 | Play / Pause | Up | Space | Starts the selected track, or pauses it. During a fade it cancels the fade. |
 | Fade out | Down | Enter | Fades out over the set duration (default 3 s), then selects the next track. A second press during the fade stops at once. |
-| Previous track | Left | Page Up | Selects the previous track. If a track plays, the new one starts at once (setting). |
+| Previous track | Left | Page Up | Selects the previous track. If a track plays, the new one starts at once (setting), by default with a cut, or with a crossfade if switched on. |
 | Next track | Right | Page Down | Same, forwards. |
 | Play again from the start | Left + Right | Page Up + Page Down | Restarts the selected track. |
 | Switch layer | Up + Down | Space + Enter | Switches between layer 1 and layer 2. |
@@ -67,6 +69,8 @@ After the helper has set up the phone once (see below), the player opens straigh
 | Stop at once | layer 2: Down | layer 2: Enter | Stops everything within 30 ms. |
 | Play (never pauses) | – | – | Assign with "Learn". |
 | Layer 2 for the next press only | – | – | Assign with "Learn". The next press, mapped or not, ends it. |
+
+**Crossfade (setting, default off):** with "Crossfade on Next / Previous while a track plays" switched on, Next and Previous fade the old track out and the new one in over the set length (default 3 s, 0.5 to 15 s). It applies only while a track plays and only if "Next / Previous while a track plays" starts the new track at once. A second press during a crossfade stops the oldest track at once and crossfades from the middle one.
 
 Which physical footswitch sends which key depends on the pedal; the mapping table and the signal log make that visible. On-screen buttons offer the same actions as a fallback.
 
@@ -121,6 +125,8 @@ State 2026-11-28. "Tested" means: checked in the Android emulator or a desktop b
 | 21 | The browser deletes the web version's data. | Persistence requested; install to the home screen; Android app recommended. | Pre-show check shows the result |
 | 22 | No network at the venue. | The web app works offline after the first visit (service worker). | Tested (service worker active) |
 | 23 | Settings changed by accident in the middle of a show. | Settings are hidden in show mode. | Tested |
+| 24 | A short plop at the end of a fade or crossfade. | Found by a listener on 2026-11-28 and fixed in 0.4.0: after a fade the track was paused and its volume reset to 100 % at once, so audio still in the output buffer played at full volume. The volume now stays at 0 until the next start, which begins with a 20 to 30 ms ramp. | Web: volumes measured. Android: logic changed, not heard (the emulator has no sound) |
+| 25 | Constant short stutter in the sound with Bluetooth headphones and the Bluetooth pedal. | Android: underrun counter and audio diagnostics (outputs, file format) show whether the player or the Bluetooth link is at fault; the audio buffer was enlarged (8 times the minimum instead of 4). | Counter and diagnostics tested in the emulator; the cause on the real phone is open (open question 6) |
 
 Scenarios that are **not** covered (state 2026-11-28): the phone itself fails or runs out of power; the pedal's own Bluetooth link drops silently while the phone shows it as connected (the "last signal" chip only helps if the performer looks at it); a manufacturer's battery manager that kills the foreground service (the pre-show check warns; the setting differs per maker); another app that is allowed to grab audio focus or the screen; after a crash restart, Android's screen pinning is not restored automatically (the system asks for confirmation again).
 
@@ -154,11 +160,13 @@ Prices and rules are the stores' published terms as known on that date; check be
 3. **Who keeps the release key?** The APK is signed with a key stored outside the repository (`~/.android/pedalplayer-release.jks` with a properties file next to it on the build machine). If it is lost, a new key forces everyone to uninstall first. Options: copy both files to a password manager or an encrypted drive. Decides: the app owner.
 4. **Long press or double tap as additional inputs?** With four footswitches, pairs and two layers already give up to 30 inputs. Decides: the performer.
 5. **Should the large on-screen buttons be lockable in show mode?** They are the backup for a failing pedal but can be triggered by an accidental touch. Options: always active (current), lockable by a setting. Decides: the performer.
-6. **iOS app?** Not built. Options: web app only; a native iOS app (about the same effort as the Android app, plus the Apple fee). Decides: the app owner.
+6. **Cause of the stutter on the real phone.** Reported 2026-11-28: constant, very short interruptions with Bluetooth headphones while the pedal is connected. Candidates: radio interference between headphones and pedal (both Bluetooth, 2.4 GHz), the headphones or their codec, or the player. Tests: (A) phone speaker only, (B) the same file in another player app with headphones and pedal, (C) headphones with the pedal switched off, (D) wired headphones; then read the underrun counter in "Audio diagnostics". Decides: the performer, with the developer reading the result.
+7. **iOS app?** Not built. Options: web app only; a native iOS app (about the same effort as the Android app, plus the Apple fee). Decides: the app owner.
 
 ## How it was checked (2026-11-28)
 
 - **Android** (emulator, Android 15, API 35, Pixel 6 profile; keys sent with `adb shell input keyevent`): see [`android/README.md`](android/README.md) for the full table.
 - **Web** (desktop Chromium, phone-sized and landscape viewports, generated test tones, simulated key events): play, pause, play with fade-in (gain 0.2 at 0.6 s, 0.67 at 2 s, 1.0 after 3 s), fade-out, second press stops at once, next while playing, chord restart, layer switch by chord, layer 2 overrides and fall-through, automatic return to layer 1, one-press layer, learn mode, repeat filter, audio engine suspended and resumed by itself, audio error retried once and then flagged, corrupt file rejected, selected track remembered over a reload, show mode fills the screen without scrolling in both orientations, exit by holding, unrelated keys swallowed in show mode, service worker active.
 - **Languages (2026-11-28):** Android emulator with the app language set to German (automatic choice), switching to English and back in the settings, German pre-show dialog; web page in both languages with a runtime switch, no English text left in the German setup area (rough check by word list).
+- **Crossfade and plop fix (2026-11-28):** web: gains measured during a 2 s crossfade (0.92 and 0.39 after 0.5 s, 0.71 and 0.71 in the middle), the old track stays at gain 0 afterwards, the replayed track starts from about 0. Android emulator: two audio tracks run at the same time during a 3 s crossfade, and only the new one afterwards; the underrun counter, output list and file format are shown.
 - **Not checked:** a real M-VAVE Chocolate; a real phone; iOS Safari; a long run (a full show length); Android calls, lock screen and manufacturer battery managers; Bluetooth connect/disconnect detection.

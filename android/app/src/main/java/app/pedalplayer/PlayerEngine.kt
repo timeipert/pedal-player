@@ -19,7 +19,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -59,6 +65,7 @@ data class NowInfo(
  * - "Becoming noisy" (headphones or cable unplugged) does not pause playback.
  * - Imported files are copied into the app, so moving or deleting the originals does no harm.
  */
+@OptIn(UnstableApi::class)
 class PlayerEngine(private val context: Context, private val state: AppState) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -127,10 +134,33 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         }
     }
 
+    /**
+     * Audio output with a larger buffer than the default (8 times the minimum instead of 4). A bigger
+     * buffer lets the player ride out short delays; it cannot fix a disturbed Bluetooth link. The
+     * price is a slightly longer start (a few milliseconds more) and a little more memory.
+     */
+    private val renderersFactory = object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+            DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioTrackBufferSizeProvider(DefaultAudioTrackBufferSizeProvider.Builder().setPcmBufferMultiplicationFactor(8).build())
+                .build()
+    }
+
+    /** Counts audio underruns: the audio output ran dry because the player did not deliver data in time. */
+    private val underrunListener = object : AnalyticsListener {
+        override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
+            state.underruns++
+            state.lastUnderrunAt = System.currentTimeMillis()
+            state.log("audio underrun #${state.underruns} (buffer $bufferSizeMs ms, $elapsedSinceLastFeedMs ms since last data)")
+        }
+    }
+
     private val decks: List<Deck> = List(2) { Deck(buildPlayer()) }
 
     private fun buildPlayer(): ExoPlayer =
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context, renderersFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -141,6 +171,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
             .setHandleAudioBecomingNoisy(false)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+            .also { it.addAnalyticsListener(underrunListener) }
 
     // ---------- Helpers ----------
 
@@ -154,6 +185,18 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     fun currentTrack(): Track? = tracks.getOrNull(current)
+
+    /** Format of the audio that plays or is selected, for example "mpeg · 44.1 kHz · 2 ch", or "–". */
+    fun audioFormatText(): String {
+        val deck = activeDeck() ?: fadingDeck() ?: currentTrack()?.let { deckWith(it.id) } ?: return "–"
+        val f = deck.player.audioFormat ?: return "–"
+        val parts = mutableListOf<String>()
+        f.sampleMimeType?.removePrefix("audio/")?.let { parts += it }
+        if (f.sampleRate > 0) parts += "%.1f kHz".format(f.sampleRate / 1000.0)
+        if (f.channelCount > 0) parts += "${f.channelCount} ch"
+        if (f.bitrate > 0) parts += "${f.bitrate / 1000} kbit/s"
+        return if (parts.isEmpty()) "–" else parts.joinToString(" · ")
+    }
     private fun deckWith(id: String) = decks.firstOrNull { it.trackId == id }
     private fun activeDeck() = decks.firstOrNull { it.active && !it.fading }
     private fun fadingDeck() = decks.firstOrNull { it.active && it.fading }
@@ -210,13 +253,19 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     /** Start or resume [track]; every other deck that plays and does not fade stops. */
-    private fun startTrack(track: Track, fromStart: Boolean, fadeInOverride: Float? = null) {
+    /**
+     * Start or resume [track]; every other deck that plays and does not fade stops. With
+     * [crossfadeSeconds] the other deck fades out over that time instead of stopping at once
+     * (the caller passes the same value as [fadeInOverride], so the new track fades in meanwhile).
+     */
+    private fun startTrack(track: Track, fromStart: Boolean, fadeInOverride: Float? = null, crossfadeSeconds: Float? = null) {
         var d = deckWith(track.id)
         if (d == null) {
-            d = decks.firstOrNull { !it.active } ?: decks.firstOrNull { !it.fading } ?: decks[0]
+            // Both decks busy (a crossfade is running): reuse the one that is already fading out.
+            d = decks.firstOrNull { !it.active } ?: decks.firstOrNull { it.fading } ?: decks[0]
             load(d, track)
         }
-        for (o in decks) if (o !== d && o.active && !o.fading) silence(o, 0.03f, reset = true)
+        for (o in decks) if (o !== d && o.active && !o.fading) silence(o, crossfadeSeconds ?: 0.03f, reset = true)
         cancelRamp(d)
         d.token++
         d.fading = false
@@ -230,7 +279,9 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
             d.player.volume = 0f
             ramp(d, 0f, 1f, fadeIn)
         } else {
-            d.player.volume = 1f
+            // A very short fade-in avoids a click at the start or at a resume from pause.
+            d.player.volume = 0f
+            ramp(d, 0f, 1f, 0.03f)
         }
         d.player.play()
         bump()
@@ -244,7 +295,9 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
             if (d.token != token) return@ramp
             d.player.pause()
             if (reset) d.player.seekTo(0)
-            d.player.volume = 1f
+            // The volume stays at 0 on purpose: setting it back to 1 right after pause() would let the tail of
+            // audio that is still in the output buffer play at full volume (an audible plop). startTrack()
+            // raises it again with a short ramp.
             d.fading = false
             onDone?.invoke()
             bump()
@@ -256,7 +309,6 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         cancelRamp(d)
         d.player.pause()
         d.player.seekTo(0)
-        d.player.volume = 1f
         d.fading = false
         afterStop(d)
     }
@@ -360,7 +412,11 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         val wasPlaying = oldDeck != null && oldDeck.active && !oldDeck.fading
         if (oldDeck != null && !oldDeck.active) oldDeck.player.seekTo(0) // a paused track starts fresh
         chooseTrack(target)
-        if (state.settings.switchWhilePlaying && wasPlaying) startTrack(tracks[current], fromStart = true)
+        if (state.settings.switchWhilePlaying && wasPlaying) {
+            val cf = if (state.settings.crossfadeEnabled) state.settings.crossfadeSeconds else null
+            if (cf != null) state.log("crossfade to \"${tracks[current].name}\" over $cf s")
+            startTrack(tracks[current], fromStart = true, fadeInOverride = cf, crossfadeSeconds = cf)
+        }
         else preload()
         return null
     }

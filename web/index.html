@@ -98,6 +98,13 @@
               <option value="switch" data-de="wechseln und den neuen Titel sofort spielen">switch and play the new track at once</option>
               <option value="cue" data-de="nur auswählen; Play startet ihn">only select it; Play starts it</option>
             </select></label>
+          <label><span data-de="Überblenden bei Weiter / Zurück, während ein Titel spielt">Crossfade on Next / Previous while a track plays</span>
+            <select id="set-crossfade">
+              <option value="off" data-de="aus">off</option>
+              <option value="on" data-de="an">on</option>
+            </select></label>
+          <label><span data-de="Überblendzeit (Sekunden)">Crossfade length (seconds)</span>
+            <input type="number" id="set-crossfadeSeconds" min="0.5" max="15" step="0.5" inputmode="decimal"></label>
           <label><span data-de="Nachdem ein Titel endet oder ausgeblendet wurde">After a track ends or is faded out</span>
             <select id="set-afterStop">
               <option value="cueNext" data-de="den nächsten Titel auswählen">select the next track</option>

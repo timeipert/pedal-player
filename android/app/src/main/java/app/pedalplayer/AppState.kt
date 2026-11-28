@@ -92,6 +92,10 @@ data class Settings(
     val switchWhilePlaying: Boolean = true,
     /** After a track ends or is faded out, select the next track. */
     val cueNextAfterStop: Boolean = true,
+    /** Next/Previous while a track plays: the old track fades out while the new one fades in. */
+    val crossfadeEnabled: Boolean = false,
+    /** Length of that crossfade in seconds. */
+    val crossfadeSeconds: Float = 3f,
 )
 
 /**
@@ -140,6 +144,12 @@ class AppState(context: Context) {
 
     /** Music volume in percent, refreshed by the engine's watchdog. */
     var volumePercent by mutableIntStateOf(100)
+
+    /** Number of audio underruns (the player could not deliver audio fast enough) since the counter was last reset. */
+    var underruns by mutableIntStateOf(0)
+
+    /** Wall-clock time of the last underrun in milliseconds, or 0. */
+    var lastUnderrunAt by mutableLongStateOf(0L)
 
     var flashText by mutableStateOf("")
         private set
@@ -221,6 +231,8 @@ class AppState(context: Context) {
             .putInt("layerTimeoutSec", s.layerTimeoutSec)
             .putBoolean("switchWhilePlaying", s.switchWhilePlaying)
             .putBoolean("cueNextAfterStop", s.cueNextAfterStop)
+            .putBoolean("crossfadeEnabled", s.crossfadeEnabled)
+            .putFloat("crossfadeSeconds", s.crossfadeSeconds)
             .apply()
     }
 
@@ -234,6 +246,8 @@ class AppState(context: Context) {
             layerTimeoutSec = prefs.getInt("layerTimeoutSec", d.layerTimeoutSec),
             switchWhilePlaying = prefs.getBoolean("switchWhilePlaying", d.switchWhilePlaying),
             cueNextAfterStop = prefs.getBoolean("cueNextAfterStop", d.cueNextAfterStop),
+            crossfadeEnabled = prefs.getBoolean("crossfadeEnabled", d.crossfadeEnabled),
+            crossfadeSeconds = prefs.getFloat("crossfadeSeconds", d.crossfadeSeconds),
         )
     }
 

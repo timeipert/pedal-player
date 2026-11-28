@@ -139,3 +139,19 @@ fun runPreflight(context: Context, state: AppState, engine: PlayerEngine): List<
 
     return out
 }
+
+/** The audio outputs that are available right now, in words ("Phone speaker, Bluetooth (A2DP)"), or "–". */
+fun outputDevicesText(context: Context): String {
+    val am = context.getSystemService(android.media.AudioManager::class.java)
+    val names = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
+        when (d.type) {
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> tr("Phone speaker", "Handy-Lautsprecher")
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth (A2DP)"
+            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth LE Audio"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> tr("Wired headphones", "Kopfhörer am Kabel")
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "USB"
+            else -> null
+        }
+    }.distinct()
+    return if (names.isEmpty()) "–" else names.joinToString(", ")
+}
