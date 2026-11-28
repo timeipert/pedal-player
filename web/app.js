@@ -21,20 +21,45 @@
 
 const $ = (sel) => document.querySelector(sel);
 
+// ---------- Language ----------
+
+// 'auto' follows the browser language (German if it starts with "de"); 'de' and 'en' force a language.
+// Every visible text is written as tr(english, german). The pedal signal log stays English on purpose:
+// it is a technical log.
+let langMode = 'auto';
+try {
+  langMode = localStorage.getItem('pp.lang') || 'auto';
+} catch {
+  /* storage not available: stay on auto */
+}
+const isDe = () => langMode === 'de' || (langMode === 'auto' && (navigator.language || '').toLowerCase().startsWith('de'));
+const tr = (en, de) => (isDe() ? de : en);
+
+/** Static texts of index.html carry their German version in a data-de attribute. */
+function applyStaticLanguage() {
+  document.documentElement.lang = isDe() ? 'de' : 'en';
+  for (const el of document.querySelectorAll('[data-de]')) {
+    if (el.dataset.en === undefined) el.dataset.en = el.innerHTML;
+    el.innerHTML = isDe() ? el.dataset.de : el.dataset.en;
+  }
+}
+
 // ---------- 1. Actions, mapping, settings ----------
 
 const ACTIONS = [
-  { id: 'playPause', label: 'Play / Pause', short: 'Play / Pause', sym: '⏯' },
-  { id: 'play', label: 'Play (never pauses)', short: 'Play', sym: '▶' },
-  { id: 'fadeIn', label: 'Play with fade-in', short: 'Fade in', sym: '↗' },
-  { id: 'fadeOut', label: 'Fade out (press again: stop at once)', short: 'Fade out', sym: '↘' },
-  { id: 'stop', label: 'Stop at once', short: 'Stop', sym: '■' },
-  { id: 'prev', label: 'Previous track', short: 'Previous', sym: '⏮' },
-  { id: 'next', label: 'Next track', short: 'Next', sym: '⏭' },
-  { id: 'restart', label: 'Play current track again from the start', short: 'Again', sym: '↺' },
-  { id: 'layerToggle', label: 'Switch pedal layer 1 / 2', short: 'Layer', sym: '⇅' },
-  { id: 'layerOnce', label: 'Layer 2 for the next press only', short: 'Layer once', sym: '②' },
+  { id: 'playPause', label: 'Play / Pause', labelDe: 'Play / Pause', short: 'Play / Pause', shortDe: 'Play / Pause', sym: '⏯' },
+  { id: 'play', label: 'Play (never pauses)', labelDe: 'Play (pausiert nie)', short: 'Play', shortDe: 'Play', sym: '▶' },
+  { id: 'fadeIn', label: 'Play with fade-in', labelDe: 'Play mit Einblenden', short: 'Fade in', shortDe: 'Einblenden', sym: '↗' },
+  { id: 'fadeOut', label: 'Fade out (press again: stop at once)', labelDe: 'Ausblenden (nochmal drücken: sofort stoppen)', short: 'Fade out', shortDe: 'Ausblenden', sym: '↘' },
+  { id: 'stop', label: 'Stop at once', labelDe: 'Sofort stoppen', short: 'Stop', shortDe: 'Stopp', sym: '■' },
+  { id: 'prev', label: 'Previous track', labelDe: 'Vorheriger Titel', short: 'Previous', shortDe: 'Zurück', sym: '⏮' },
+  { id: 'next', label: 'Next track', labelDe: 'Nächster Titel', short: 'Next', shortDe: 'Weiter', sym: '⏭' },
+  { id: 'restart', label: 'Play current track again from the start', labelDe: 'Aktuellen Titel nochmal von vorn', short: 'Again', shortDe: 'Nochmal', sym: '↺' },
+  { id: 'layerToggle', label: 'Switch pedal layer 1 / 2', labelDe: 'Pedal-Ebene 1 / 2 wechseln', short: 'Layer', shortDe: 'Ebene', sym: '⇅' },
+  { id: 'layerOnce', label: 'Layer 2 for the next press only', labelDe: 'Ebene 2 nur für den nächsten Tritt', short: 'Layer once', shortDe: 'Ebene einmal', sym: '②' },
 ];
+const aLabel = (a) => tr(a.label, a.labelDe);
+const aShort = (a) => tr(a.short, a.shortDe);
 const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 const PAD_ORDER = ['playPause', 'stop', 'prev', 'next', 'fadeIn', 'fadeOut', 'restart', 'layerToggle'];
 
@@ -88,7 +113,7 @@ const prefs = {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (e) {
-      reportError('Settings could not be saved', e);
+      reportError(tr('Settings could not be saved', 'Einstellungen konnten nicht gespeichert werden'), e);
     }
   },
 };
@@ -247,7 +272,7 @@ function startVoice(v, fromStart, fadeInOverride) {
   if (fades) rampGain(v, 1, fadeIn, 0);
   else rampGain(v, 1, 0.02);
   const p = v.audio.play();
-  if (p) p.catch((err) => reportError(`Playback of "${v.track.name}" was blocked. Tap the screen or press a pedal`, err));
+  if (p) p.catch((err) => reportError(tr(`Playback of "${v.track.name}" was blocked. Tap the screen or press a pedal`, `Wiedergabe von „${v.track.name}“ wurde blockiert. Bildschirm antippen oder Pedal drücken`), err));
   updateMediaSession();
 }
 
@@ -313,7 +338,7 @@ function onVoiceError(v) {
     return;
   }
   v.track.broken = true;
-  reportError(`Cannot play "${v.track.name}"`, v.audio.error, true);
+  reportError(tr(`Cannot play "${v.track.name}"`, `„${v.track.name}“ lässt sich nicht abspielen`), v.audio.error, true);
   render();
 }
 
@@ -326,7 +351,7 @@ function watchdog() {
   const playing = [...voices.values()].filter(isPlaying);
   if (playing.length && ctx && ctx.state !== 'running') {
     ctx.resume().catch(() => {});
-    reportError('AUDIO ENGINE PAUSED. Tap the screen or press a pedal', null, true);
+    reportError(tr('AUDIO ENGINE PAUSED. Tap the screen or press a pedal', 'AUDIO ANGEHALTEN. Bildschirm antippen oder Pedal drücken'), null, true);
   }
   for (const v of playing) {
     const t = v.audio.currentTime;
@@ -344,7 +369,7 @@ function watchdog() {
     }
     if (stalled > 4000 && !v.stallReported) {
       v.stallReported = true;
-      reportError(`Audio stalled: "${v.track.name}"`, null, true);
+      reportError(tr(`Audio stalled: "${v.track.name}"`, `Ton hängt: „${v.track.name}“`), null, true);
     }
   }
   for (const v of voices.values()) if (!isPlaying(v)) v.stalledSince = 0;
@@ -357,9 +382,9 @@ const activeVoice = () => [...voices.values()].find((v) => isPlaying(v) && !v.fa
 const fadingVoice = () => [...voices.values()].find((v) => isPlaying(v) && v.fading) || null;
 
 function move(delta) {
-  if (!tracks.length) return 'no tracks';
+  if (!tracks.length) return tr('no tracks', 'keine Titel');
   const target = Math.min(tracks.length - 1, Math.max(0, current + delta));
-  if (target === current) return delta > 0 ? 'last track' : 'first track';
+  if (target === current) return delta > 0 ? tr('last track', 'letzter Titel') : tr('first track', 'erster Titel');
   const old = voices.get(tracks[current].id);
   const wasPlaying = isPlaying(old) && !old.fading;
   if (old && !isPlaying(old)) resetPosition(old); // a paused track starts fresh next time
@@ -383,7 +408,7 @@ function armLayerTimer() {
     layerTimer = setTimeout(() => {
       layer = 1;
       layerOnce = false;
-      flash('Back to layer 1');
+      flash(tr('Back to layer 1', 'Zurück zu Ebene 1'));
       renderStatus();
     }, settings.layerTimeoutSec * 1000);
   }
@@ -392,23 +417,23 @@ function armLayerTimer() {
 const actions = {
   play() {
     const v = currentVoice();
-    if (!v) return tracks.length ? 'track not playable' : 'no tracks';
-    if (isPlaying(v) && !v.fading) return 'already playing';
+    if (!v) return tracks.length ? tr('track not playable', 'Titel nicht abspielbar') : tr('no tracks', 'keine Titel');
+    if (isPlaying(v) && !v.fading) return tr('already playing', 'spielt schon');
     startVoice(v, false); // during a fade: cancels the fade
   },
   fadeIn() {
     const v = currentVoice();
-    if (!v) return tracks.length ? 'track not playable' : 'no tracks';
-    if (isPlaying(v) && !v.fading) return 'already playing';
+    if (!v) return tracks.length ? tr('track not playable', 'Titel nicht abspielbar') : tr('no tracks', 'keine Titel');
+    if (isPlaying(v) && !v.fading) return tr('already playing', 'spielt schon');
     // Duration: the fade-in setting, or the fade-out duration when the fade-in setting is 0.
     startVoice(v, false, settings.fadeInSeconds > 0 ? settings.fadeInSeconds : settings.fadeSeconds);
   },
   playPause() {
     const v = currentVoice();
-    if (!v) return tracks.length ? 'track not playable' : 'no tracks';
+    if (!v) return tracks.length ? tr('track not playable', 'Titel nicht abspielbar') : tr('no tracks', 'keine Titel');
     if (isPlaying(v) && !v.fading) {
       silenceVoice(v, 0.03, false);
-      return 'paused';
+      return tr('paused', 'pausiert');
     }
     startVoice(v, false);
   },
@@ -421,9 +446,9 @@ const actions = {
     const f = fadingVoice(); // second press during a fade: stop at once
     if (f) {
       silenceVoice(f, 0.03, true, () => afterStop(f));
-      return 'stopped';
+      return tr('stopped', 'gestoppt');
     }
-    return 'nothing playing';
+    return tr('nothing playing', 'nichts spielt');
   },
   stop() {
     for (const v of voices.values()) if (isPlaying(v)) silenceVoice(v, 0.03, true);
@@ -432,19 +457,19 @@ const actions = {
   prev: () => move(-1),
   restart() {
     const v = currentVoice();
-    if (!v) return tracks.length ? 'track not playable' : 'no tracks';
+    if (!v) return tracks.length ? tr('track not playable', 'Titel nicht abspielbar') : tr('no tracks', 'keine Titel');
     startVoice(v, true);
   },
   layerToggle() {
     layerOnce = false;
     layer = layer === 1 ? 2 : 1;
     armLayerTimer();
-    return `layer ${layer}`;
+    return tr(`layer ${layer}`, `Ebene ${layer}`);
   },
   layerOnce() {
     layerOnce = true;
     armLayerTimer();
-    return 'next press: layer 2';
+    return tr('next press: layer 2', 'nächster Tritt: Ebene 2');
   },
 };
 
@@ -458,9 +483,9 @@ function runAction(actionId, source, note2) {
     ensureCtx();
     note = actions[actionId]();
   } catch (e) {
-    reportError(`Action "${action.short}" failed`, e);
+    reportError(tr(`Action "${action.short}" failed`, `Aktion „${action.shortDe}“ fehlgeschlagen`), e);
   }
-  flash(`${action.sym} ${action.short}${note ? ` (${note})` : ''}`);
+  flash(`${action.sym} ${aShort(action)}${note ? ` (${note})` : ''}`);
   logKey(`→ ${action.label}${note ? ` (${note})` : ''}${note2 || ''}`, source);
   render();
 }
@@ -507,7 +532,7 @@ function fireBinding(id) {
   // "Layer 2 for the next press" ends with any press, mapped or not.
   if (layerOnce && actionId !== 'layerOnce') layerOnce = false;
   if (!actionId) {
-    flash(`Unmapped: ${id}`);
+    flash(tr(`Unmapped: ${id}`, `Nicht belegt: ${id}`));
     logKey(`(no action mapped to ${id})`);
     renderStatus();
     return;
@@ -574,7 +599,7 @@ window.addEventListener(
     try {
       onKeyDown(e);
     } catch (err) {
-      reportError('Pedal handler error', err);
+      reportError(tr('Pedal handler error', 'Fehler bei der Pedal-Verarbeitung'), err);
     }
   },
   true
@@ -592,8 +617,8 @@ window.addEventListener(
 function startLearn(actionId) {
   document.activeElement?.blur();
   learning = { actionId, layerNo: editLayer, keys: new Set(), timer: null };
-  $('#learn-title').textContent = `Layer ${editLayer}: press the pedal(s) for “${ACTION_BY_ID[actionId].short}”`;
-  $('#learn-keys').textContent = 'waiting …';
+  $('#learn-title').textContent = tr(`Layer ${editLayer}: press the pedal(s) for “${ACTION_BY_ID[actionId].short}”`, `Ebene ${editLayer}: Pedal(e) drücken für „${ACTION_BY_ID[actionId].shortDe}“`);
+  $('#learn-keys').textContent = tr('waiting …', 'warte …');
   $('#learn-overlay').hidden = false;
 }
 
@@ -610,7 +635,7 @@ function stopLearn(save) {
       prefs.save('pp.bindings2', layer2);
     }
     rebuildKeySets();
-    flash(`Learned ${id} (layer ${learning.layerNo})`);
+    flash(tr(`Learned ${id} (layer ${learning.layerNo})`, `Gelernt: ${id} (Ebene ${learning.layerNo})`));
   }
   learning = null;
   $('#learn-overlay').hidden = true;
@@ -653,10 +678,10 @@ function renderNow() {
   if (shown && isPlaying(shown)) state = shown.fading ? 'fading' : 'playing';
   else if (shown && shown.audio.currentTime > 0.05) state = 'paused';
   stateEl.className = `state state-${state}`;
-  stateEl.textContent = state === 'fading' ? 'FADING OUT' : state.toUpperCase();
+  stateEl.textContent = { fading: tr('FADING OUT', 'BLENDET AUS'), playing: tr('PLAYING', 'SPIELT'), paused: tr('PAUSED', 'PAUSE'), stopped: tr('STOPPED', 'GESTOPPT') }[state];
 
   const playingOther = shown && tracks[current] && shown.track !== tracks[current];
-  const title = shown ? shown.track.name : tracks[current]?.name || 'No tracks loaded';
+  const title = shown ? shown.track.name : tracks[current]?.name || tr('No tracks loaded', 'Keine Titel geladen');
   if ($('#now-title').textContent !== title) $('#now-title').textContent = title;
   const a = shown?.audio;
   const dur = a && isFinite(a.duration) ? a.duration : 0;
@@ -666,14 +691,14 @@ function renderNow() {
   $('#now-progress-bar').style.width = dur ? `${(100 * pos) / dur}%` : '0';
   $('#now-progress-bar').style.background = `var(--${state === 'fading' ? 'fade' : state === 'paused' ? 'pause' : 'play'})`;
   const nextTrack = playingOther ? tracks[current] : tracks[current + 1];
-  $('#now-next').textContent = `${playingOther ? 'Selected' : 'Next'}: ${nextTrack ? nextTrack.name : '–'}`;
-  $('#now-position').textContent = tracks.length ? `Track ${current + 1} of ${tracks.length}` : '';
+  $('#now-next').textContent = `${playingOther ? tr('Selected', 'Gewählt') : tr('Next', 'Weiter')}: ${nextTrack ? nextTrack.name : '–'}`;
+  $('#now-position').textContent = tracks.length ? tr(`Track ${current + 1} of ${tracks.length}`, `Titel ${current + 1} von ${tracks.length}`) : '';
 
   const eff = effectiveLayer();
   document.body.classList.toggle('layer2', eff === 2);
   const badge = $('#now-layer');
   badge.hidden = eff !== 2;
-  badge.textContent = layerOnce ? 'LAYER 2 · next press' : 'LAYER 2';
+  badge.textContent = layerOnce ? tr('LAYER 2 · next press', 'EBENE 2 · nächster Tritt') : tr('LAYER 2', 'EBENE 2');
 }
 
 function renderQueue() {
@@ -686,7 +711,7 @@ function renderQueue() {
 function renderPlaylist() {
   const el = $('#playlist');
   if (!tracks.length) {
-    el.innerHTML = '<li class="empty">No tracks yet. Use "Add audio files".</li>';
+    el.innerHTML = `<li class="empty">${tr('No tracks yet. Use "Add audio files".', 'Noch keine Titel. „Audiodateien hinzufügen“ benutzen.')}</li>`;
     return;
   }
   el.innerHTML = tracks
@@ -695,7 +720,7 @@ function renderPlaylist() {
       const d = v && isFinite(v.audio.duration) ? fmt(v.audio.duration) : '';
       const cls = [i === current ? 'current' : '', isPlaying(v) ? 'playing' : '', t.broken ? 'broken' : ''].join(' ');
       return `<li class="${cls}" data-i="${i}">
-        <span class="num">${i + 1}</span><span class="name">${escapeHtml(t.name)}${t.broken ? ' ⚠ not playable' : ''}</span><span class="dur">${d}</span>
+        <span class="num">${i + 1}</span><span class="name">${escapeHtml(t.name)}${t.broken ? tr(' ⚠ not playable', ' ⚠ nicht abspielbar') : ''}</span><span class="dur">${d}</span>
         <span class="edit setup-only"><button class="small" data-op="up">↑</button><button class="small" data-op="down">↓</button>
         <button class="small" data-op="del">✕</button></span></li>`;
     })
@@ -705,7 +730,7 @@ function renderPlaylist() {
 function renderPads() {
   $('#pads').innerHTML = PAD_ORDER.map((id) => {
     const a = ACTION_BY_ID[id];
-    return `<button data-action="${id}"><span class="sym">${a.sym}</span>${a.short}</button>`;
+    return `<button data-action="${id}"><span class="sym">${a.sym}</span>${aShort(a)}</button>`;
   }).join('');
 }
 
@@ -714,14 +739,14 @@ function renderMapping() {
   const rows = ACTIONS.map((a) => {
     const keys = Object.entries(map)
       .filter(([, act]) => act === a.id)
-      .map(([k]) => `<span class="key">${escapeHtml(k)}<button data-unbind="${escapeHtml(k)}" title="Remove">✕</button></span>`)
+      .map(([k]) => `<span class="key">${escapeHtml(k)}<button data-unbind="${escapeHtml(k)}" title="${tr('Remove', 'Entfernen')}">✕</button></span>`)
       .join('');
-    return `<tr><td>${a.sym} ${a.label}</td><td>${keys || '<span class="hint">none</span>'}
-      <button class="small" data-learn="${a.id}">Learn</button></td></tr>`;
+    return `<tr><td>${a.sym} ${aLabel(a)}</td><td>${keys || `<span class="hint">${tr('none', 'keine')}</span>`}
+      <button class="small" data-learn="${a.id}">${tr('Learn', 'Lernen')}</button></td></tr>`;
   });
   $('#mapping').innerHTML = `<div class="tabs">
-      <button data-edit-layer="1" class="${editLayer === 1 ? 'on' : ''}">Layer 1</button>
-      <button data-edit-layer="2" class="${editLayer === 2 ? 'on' : ''}">Layer 2</button></div>
+      <button data-edit-layer="1" class="${editLayer === 1 ? 'on' : ''}">${tr('Layer 1', 'Ebene 1')}</button>
+      <button data-edit-layer="2" class="${editLayer === 2 ? 'on' : ''}">${tr('Layer 2', 'Ebene 2')}</button></div>
     <table>${rows.join('')}</table>`;
 }
 
@@ -731,33 +756,37 @@ function setChip(id, text, cls) {
   el.className = `chip ${cls || ''}`;
 }
 
+/** The audio context state in words. */
+const ctxStateText = () =>
+  ({ running: tr('running', 'läuft'), suspended: tr('suspended', 'angehalten'), interrupted: tr('interrupted', 'unterbrochen'), closed: tr('closed', 'geschlossen') })[ctx.state] || ctx.state;
+
 let wakeLock = null;
 let battery = null;
 let storagePersisted = null;
 
 function renderStatus() {
-  if (!ctx) setChip('#chip-audio', 'Audio: not started', 'warn');
-  else if (ctx.state === 'running') setChip('#chip-audio', 'Audio: ready', 'ok');
-  else setChip('#chip-audio', `Audio: ${ctx.state}. Tap or press a pedal`, 'bad');
+  if (!ctx) setChip('#chip-audio', tr('Audio: not started', 'Audio: noch nicht gestartet'), 'warn');
+  else if (ctx.state === 'running') setChip('#chip-audio', tr('Audio: ready', 'Audio: bereit'), 'ok');
+  else setChip('#chip-audio', tr(`Audio: ${ctxStateText()}. Tap or press a pedal`, `Audio: ${ctxStateText()}. Antippen oder Pedal drücken`), 'bad');
 
   const show = document.body.classList.contains('show');
-  if (!('wakeLock' in navigator)) setChip('#chip-wake', 'Screen: no wake lock, switch auto-lock off', 'warn');
-  else if (wakeLock) setChip('#chip-wake', 'Screen stays on', 'ok');
-  else setChip('#chip-wake', show ? 'Screen may turn off!' : 'Screen: free', show ? 'bad' : '');
+  if (!('wakeLock' in navigator)) setChip('#chip-wake', tr('Screen: no wake lock, switch auto-lock off', 'Bildschirm: keine Dauer-an-Funktion, Auto-Sperre ausschalten'), 'warn');
+  else if (wakeLock) setChip('#chip-wake', tr('Screen stays on', 'Bildschirm bleibt an'), 'ok');
+  else setChip('#chip-wake', show ? tr('Screen may turn off!', 'Bildschirm kann ausgehen!') : tr('Screen: free', 'Bildschirm: frei'), show ? 'bad' : '');
 
-  if (!lastSignal) setChip('#chip-pedal', 'Pedal: no signal', 'warn');
+  if (!lastSignal) setChip('#chip-pedal', tr('Pedal: no signal', 'Pedal: kein Signal'), 'warn');
   else {
     const ago = Math.round((Date.now() - lastSignal) / 1000);
-    setChip('#chip-pedal', `Pedal: ${ago < 2 ? 'signal just now' : `last signal ${ago}s ago`}`, 'ok');
+    setChip('#chip-pedal', tr(`Pedal: ${ago < 2 ? 'signal just now' : `last signal ${ago}s ago`}`, `Pedal: ${ago < 2 ? 'Signal gerade eben' : `letztes Signal vor ${ago} s`}`), 'ok');
   }
 
   const eff = effectiveLayer();
-  setChip('#chip-layer', eff === 2 ? (layerOnce ? 'LAYER 2 · next press' : 'LAYER 2') : 'Layer 1', eff === 2 ? 'layer2' : '');
+  setChip('#chip-layer', eff === 2 ? (layerOnce ? tr('LAYER 2 · next press', 'EBENE 2 · nächster Tritt') : tr('LAYER 2', 'EBENE 2')) : tr('Layer 1', 'Ebene 1'), eff === 2 ? 'layer2' : '');
 
   const bat = $('#chip-battery');
   if (battery && !battery.charging && battery.level < 0.3) {
     bat.hidden = false;
-    setChip('#chip-battery', `Battery ${Math.round(battery.level * 100)}%`, battery.level < 0.15 ? 'bad' : 'warn');
+    setChip('#chip-battery', tr(`Battery ${Math.round(battery.level * 100)}%`, `Akku ${Math.round(battery.level * 100)} %`), battery.level < 0.15 ? 'bad' : 'warn');
   } else {
     bat.hidden = true;
   }
@@ -767,16 +796,16 @@ function renderStatus() {
 function preflightItems() {
   const items = [];
   const add = (state, text, detail) => items.push({ state, text, detail });
-  add(ctx ? (ctx.state === 'running' ? true : false) : 'warn', 'Audio engine', ctx ? ctx.state : 'starts with the first tap or key; press a pedal to test');
+  add(ctx ? (ctx.state === 'running' ? true : false) : 'warn', tr('Audio engine', 'Audio-Wiedergabe'), ctx ? ctxStateText() : tr('starts with the first tap or key; press a pedal to test', 'startet beim ersten Tippen oder Tastendruck; zum Testen ein Pedal drücken'));
   const broken = tracks.filter((t) => t.broken).length;
-  add(tracks.length ? (broken ? false : true) : false, `Tracks loaded: ${tracks.length}`, broken ? `${broken} not playable` : tracks.length ? '' : 'add audio files');
-  add(storagePersisted === true ? true : 'warn', 'Tracks stored persistently', storagePersisted === true ? '' : 'the browser may delete the files when space is low; installing the app helps');
-  add(navigator.serviceWorker?.controller ? true : 'warn', 'App available offline', navigator.serviceWorker?.controller ? '' : 'open the page once with a network, then reload');
-  add(lastSignal ? true : 'warn', 'Pedal signal received', lastSignal ? '' : 'press a pedal and watch this entry');
-  add(wakeLock ? true : 'warn', 'Screen kept on', wakeLock ? '' : 'starts with show mode; otherwise switch auto-lock off');
+  add(tracks.length ? (broken ? false : true) : false, tr(`Tracks loaded: ${tracks.length}`, `Titel geladen: ${tracks.length}`), broken ? tr(`${broken} not playable`, `${broken} nicht abspielbar`) : tracks.length ? '' : tr('add audio files', 'Audiodateien hinzufügen'));
+  add(storagePersisted === true ? true : 'warn', tr('Tracks stored persistently', 'Titel dauerhaft gespeichert'), storagePersisted === true ? '' : tr('the browser may delete the files when space is low; installing the app helps', 'der Browser kann die Dateien bei wenig Speicher löschen; Installation als App hilft'));
+  add(navigator.serviceWorker?.controller ? true : 'warn', tr('App available offline', 'App auch offline verfügbar'), navigator.serviceWorker?.controller ? '' : tr('open the page once with a network, then reload', 'Seite einmal mit Netz öffnen, dann neu laden'));
+  add(lastSignal ? true : 'warn', tr('Pedal signal received', 'Pedal-Signal empfangen'), lastSignal ? '' : tr('press a pedal and watch this entry', 'Pedal drücken und diesen Eintrag beobachten'));
+  add(wakeLock ? true : 'warn', tr('Screen kept on', 'Bildschirm bleibt an'), wakeLock ? '' : tr('starts with show mode; otherwise switch auto-lock off', 'startet mit dem Show-Modus; sonst Auto-Sperre ausschalten'));
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || navigator.standalone;
-  add(standalone ? true : 'warn', 'Opened as an installed app', standalone ? '' : 'add the page to the home screen for full screen');
-  if (battery) add(battery.charging || battery.level >= 0.5 ? true : battery.level < 0.2 ? false : 'warn', `Battery ${Math.round(battery.level * 100)}%${battery.charging ? ' (charging)' : ''}`, '');
+  add(standalone ? true : 'warn', tr('Opened as an installed app', 'Als installierte App geöffnet'), standalone ? '' : tr('add the page to the home screen for full screen', 'Seite zum Startbildschirm hinzufügen für Vollbild'));
+  if (battery) add(battery.charging || battery.level >= 0.5 ? true : battery.level < 0.2 ? false : 'warn', tr(`Battery ${Math.round(battery.level * 100)}%${battery.charging ? ' (charging)' : ''}`, `Akku ${Math.round(battery.level * 100)} %${battery.charging ? ' (lädt)' : ''}`), '');
   return items;
 }
 
@@ -814,18 +843,21 @@ async function requestWakeLock() {
       if (document.body.classList.contains('show') && document.visibilityState === 'visible') setTimeout(requestWakeLock, 500);
     });
   } catch (e) {
-    reportError('The screen could not be kept on', e);
+    reportError(tr('The screen could not be kept on', 'Der Bildschirm konnte nicht dauerhaft eingeschaltet bleiben'), e);
   }
   renderStatus();
 }
 
+const modeButtonText = () =>
+  document.body.classList.contains('show') ? tr('Hold to leave show mode', 'Gedrückt halten zum Beenden') : tr('Start show mode', 'Show-Modus starten');
+
 function setShowMode(on) {
   if (on) {
     const bad = preflightItems().filter((i) => i.state === false);
-    if (bad.length && !confirm(`Pre-show check found problems:\n\n${bad.map((i) => `• ${i.text}${i.detail ? ` (${i.detail})` : ''}`).join('\n')}\n\nStart show mode anyway?`)) return;
+    if (bad.length && !confirm(tr(`Pre-show check found problems:\n\n${bad.map((i) => `• ${i.text}${i.detail ? ` (${i.detail})` : ''}`).join('\n')}\n\nStart show mode anyway?`, `Der Vorab-Check hat Probleme gefunden:\n\n${bad.map((i) => `• ${i.text}${i.detail ? ` (${i.detail})` : ''}`).join('\n')}\n\nShow-Modus trotzdem starten?`))) return;
   }
   document.body.classList.toggle('show', on);
-  $('#btn-mode').textContent = on ? 'Hold to leave show mode' : 'Start show mode';
+  $('#btn-mode').textContent = modeButtonText();
   if (on) {
     ensureCtx();
     requestWakeLock();
@@ -901,7 +933,7 @@ async function addFiles(fileList) {
   const files = [...fileList].filter((f) => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name));
   for (const f of files) {
     if (!(await probePlayable(f))) {
-      reportError(`"${f.name}" cannot be played by this browser and was not added`, null, true);
+      reportError(tr(`"${f.name}" cannot be played by this browser and was not added`, `„${f.name}“ kann dieser Browser nicht abspielen; die Datei wurde nicht hinzugefügt`), null, true);
       continue;
     }
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -910,7 +942,7 @@ async function addFiles(fileList) {
       await dbRun('readwrite', (s) => s.put({ id, name, blob: f }));
       tracks.push({ id, name, url: URL.createObjectURL(f) });
     } catch (e) {
-      reportError(`"${f.name}" could not be stored (storage full?)`, e);
+      reportError(tr(`"${f.name}" could not be stored (storage full?)`, `„${f.name}“ konnte nicht gespeichert werden (Speicher voll?)`), e);
     }
   }
   saveOrder();
@@ -936,11 +968,11 @@ async function playlistOp(i, op) {
   if (op === 'up' && i > 0) [tracks[i - 1], tracks[i]] = [tracks[i], tracks[i - 1]];
   if (op === 'down' && i < tracks.length - 1) [tracks[i + 1], tracks[i]] = [tracks[i], tracks[i + 1]];
   if (op === 'del') {
-    if (!confirm(`Remove "${t.name}" from the setlist?`)) return;
+    if (!confirm(tr(`Remove "${t.name}" from the setlist?`, `„${t.name}“ aus der Setlist entfernen?`))) return;
     dropVoice(t.id);
     URL.revokeObjectURL(t.url);
     tracks.splice(i, 1);
-    await dbRun('readwrite', (s) => s.delete(t.id)).catch((e) => reportError('Could not delete', e));
+    await dbRun('readwrite', (s) => s.delete(t.id)).catch((e) => reportError(tr('Could not delete', 'Löschen fehlgeschlagen'), e));
   }
   const idx = tracks.findIndex((x) => x.id === selectedId);
   setCurrent(idx >= 0 ? idx : Math.min(current, Math.max(0, tracks.length - 1)));
@@ -962,7 +994,7 @@ async function loadTracks() {
     const idx = tracks.findIndex((t) => t.id === saved);
     current = idx >= 0 ? idx : 0;
   } catch (e) {
-    reportError('Stored tracks could not be loaded', e);
+    reportError(tr('Stored tracks could not be loaded', 'Gespeicherte Titel konnten nicht geladen werden'), e);
   }
   render();
   renderPreflight();
@@ -995,7 +1027,7 @@ function setupModeButton() {
   const cancel = () => {
     clearTimeout(holdTimer);
     btn.classList.remove('holding');
-    if (document.body.classList.contains('show')) btn.textContent = 'Hold to leave show mode';
+    btn.textContent = modeButtonText();
   };
   btn.addEventListener('click', () => {
     if (!document.body.classList.contains('show')) setShowMode(true);
@@ -1004,7 +1036,7 @@ function setupModeButton() {
   btn.addEventListener('pointerdown', () => {
     if (!document.body.classList.contains('show')) return;
     btn.classList.add('holding');
-    btn.textContent = 'Keep holding …';
+    btn.textContent = tr('Keep holding …', 'Weiter halten …');
     holdTimer = setTimeout(() => {
       cancel();
       setShowMode(false);
@@ -1013,7 +1045,36 @@ function setupModeButton() {
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, cancel);
 }
 
+/** Language selector in the settings; switching redraws everything that holds text. */
+function setupLanguage() {
+  const sel = $('#set-lang');
+  sel.value = langMode;
+  sel.addEventListener('change', () => {
+    langMode = sel.value;
+    try {
+      localStorage.setItem('pp.lang', langMode);
+    } catch {
+      /* not saved; applies until the page is closed */
+    }
+    applyLanguage();
+    sel.blur();
+  });
+}
+
+/** Redraws all texts in the current language. */
+function applyLanguage() {
+  applyStaticLanguage();
+  $('#btn-mode').textContent = modeButtonText();
+  renderPads();
+  renderMapping();
+  renderPreflight();
+  render();
+}
+
 function init() {
+  applyStaticLanguage();
+  $('#btn-mode').textContent = modeButtonText();
+  setupLanguage();
   renderPads();
   renderMapping();
   setupSettings();
@@ -1061,7 +1122,7 @@ function init() {
   });
   $('#learn-cancel').addEventListener('click', () => stopLearn(false));
   $('#btn-reset-mapping').addEventListener('click', () => {
-    if (!confirm('Replace the pedal mapping of both layers with the defaults?')) return;
+    if (!confirm(tr('Replace the pedal mapping of both layers with the defaults?', 'Pedal-Belegung beider Ebenen auf die Standardwerte zurücksetzen?'))) return;
     layer1 = { ...DEFAULT_LAYER1 };
     layer2 = { ...DEFAULT_LAYER2 };
     prefs.save('pp.bindings', layer1);
@@ -1096,8 +1157,8 @@ function init() {
       e.returnValue = '';
     }
   });
-  window.addEventListener('error', (e) => reportError('Unexpected error', e.error || e));
-  window.addEventListener('unhandledrejection', (e) => reportError('Unexpected error', e.reason));
+  window.addEventListener('error', (e) => reportError(tr('Unexpected error', 'Unerwarteter Fehler'), e.error || e));
+  window.addEventListener('unhandledrejection', (e) => reportError(tr('Unexpected error', 'Unerwarteter Fehler'), e.reason));
 
   setInterval(() => {
     renderNow();

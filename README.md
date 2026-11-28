@@ -4,7 +4,8 @@ A minimal music player for live performance. It plays a fixed setlist of audio f
 
 - **Who it is for:** performers who need hands-free playback cues on stage, the helper who sets the phone up once, and developers who continue this project.
 - **Where to start:** the performer reads [Quick guide for the performer](#quick-guide-for-the-performer); the helper reads [Setup by a helper](#setup-by-a-helper); developers read [`android/README.md`](android/README.md) and the code map there.
-- **State 2026-11-28:** version 0.2.0 of the Android app and of the web app. Tested in an Android emulator and in a desktop browser with simulated key presses; **not tested on a real phone with a real pedal** (see [How it was checked](#how-it-was-checked-2026-11-28)).
+- **Languages:** German and English. The screen texts follow the language of the phone (or browser) and can be switched in the settings. The pedal signal log stays English on purpose, as it is a technical log.
+- **State 2026-11-28:** version 0.3.0 of the Android app and of the web app. Tested in an Android emulator and in a desktop browser with simulated key presses; **not tested on a real phone with a real pedal** (see [How it was checked](#how-it-was-checked-2026-11-28)).
 - **Authoritative files:** [`web/app.js`](web/app.js) (web behaviour), [`android/app/src/main/java/app/pedalplayer/`](android/app/src/main/java/app/pedalplayer/) (Android behaviour), this README (scope, decisions, open questions).
 
 ## Downloads
@@ -142,6 +143,10 @@ Prices and rules are the stores' published terms as known on that date; check be
 | iOS via Xcode with a free Apple ID | 0 | under one hour | Needs a Mac with full Xcode; the installed app stops working after 7 days. Not suitable for a show. |
 | iOS via TestFlight or App Store | 99 USD/EUR per year | 1–2 weeks | Needs an iOS version of the app, which does not exist (state 2026-11-28); iOS users use the web app. |
 
+## Decisions
+
+1. **Screen language (2026-11-28, app owner):** German and English. The language is chosen automatically from the device language and can be switched in the settings. Reason: the performer may not read English.
+
 ## Open questions
 
 1. **Which key does each footswitch send, and does a two-footswitch press arrive as two keys or as one combined key?** Context: depends on model (Chocolate or Chocolate Plus), firmware and the mode set in the M-VAVE app. Options: check with the signal log; adapt the mapping. Decides: the performer, on the real pedal.
@@ -149,11 +154,11 @@ Prices and rules are the stores' published terms as known on that date; check be
 3. **Who keeps the release key?** The APK is signed with a key stored outside the repository (`~/.android/pedalplayer-release.jks` with a properties file next to it on the build machine). If it is lost, a new key forces everyone to uninstall first. Options: copy both files to a password manager or an encrypted drive. Decides: the app owner.
 4. **Long press or double tap as additional inputs?** With four footswitches, pairs and two layers already give up to 30 inputs. Decides: the performer.
 5. **Should the large on-screen buttons be lockable in show mode?** They are the backup for a failing pedal but can be triggered by an accidental touch. Options: always active (current), lockable by a setting. Decides: the performer.
-6. **Language of the screen texts.** All screen texts are English (state 2026-11-28). A German version would help a performer who does not read English. Decides: the app owner.
-7. **iOS app?** Not built. Options: web app only; a native iOS app (about the same effort as the Android app, plus the Apple fee). Decides: the app owner.
+6. **iOS app?** Not built. Options: web app only; a native iOS app (about the same effort as the Android app, plus the Apple fee). Decides: the app owner.
 
 ## How it was checked (2026-11-28)
 
 - **Android** (emulator, Android 15, API 35, Pixel 6 profile; keys sent with `adb shell input keyevent`): see [`android/README.md`](android/README.md) for the full table.
 - **Web** (desktop Chromium, phone-sized and landscape viewports, generated test tones, simulated key events): play, pause, play with fade-in (gain 0.2 at 0.6 s, 0.67 at 2 s, 1.0 after 3 s), fade-out, second press stops at once, next while playing, chord restart, layer switch by chord, layer 2 overrides and fall-through, automatic return to layer 1, one-press layer, learn mode, repeat filter, audio engine suspended and resumed by itself, audio error retried once and then flagged, corrupt file rejected, selected track remembered over a reload, show mode fills the screen without scrolling in both orientations, exit by holding, unrelated keys swallowed in show mode, service worker active.
+- **Languages (2026-11-28):** Android emulator with the app language set to German (automatic choice), switching to English and back in the settings, German pre-show dialog; web page in both languages with a runtime switch, no English text left in the German setup area (rough check by word list).
 - **Not checked:** a real M-VAVE Chocolate; a real phone; iOS Safari; a long run (a full show length); Android calls, lock screen and manufacturer battery managers; Bluetooth connect/disconnect detection.

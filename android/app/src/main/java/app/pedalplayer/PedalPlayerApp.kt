@@ -37,7 +37,7 @@ class PedalPlayerApp : Application() {
 
         val prefs = getSharedPreferences("pedal_player", MODE_PRIVATE)
         prefs.getString("lastCrash", null)?.let { report ->
-            state.showError("The player restarted after an unexpected error. The music was stopped; press Play to continue.")
+            state.showError(tr("The player restarted after an unexpected error. The music was stopped; press Play to continue.", "Der Player wurde nach einem unerwarteten Fehler neu gestartet. Die Musik wurde gestoppt; Play drücken, um fortzufahren."))
             state.log("crash report: ${report.take(400)}")
             prefs.edit().remove("lastCrash").apply()
         }

@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Texts exist in English (the element content) and German (the data-de attribute); app.js picks one. -->
+
   <!-- Status bar: audio engine, screen wake lock, last pedal signal, pedal layer, mode switch -->
   <header id="statusbar">
     <span class="chip" id="chip-audio">Audio: –</span>
@@ -47,8 +49,8 @@
 
     <section id="tracks" class="full">
       <div class="section-head">
-        <h2>Tracks</h2>
-        <label class="file-btn setup-only">Add audio files
+        <h2 data-de="Titel">Tracks</h2>
+        <label class="file-btn setup-only"><span data-de="Audiodateien hinzufügen">Add audio files</span>
           <input id="file-input" type="file" accept="audio/*" multiple hidden>
         </label>
       </div>
@@ -57,59 +59,65 @@
 
     <div id="setup" class="setup-only full">
       <details class="card" open>
-        <summary>Pre-show check</summary>
+        <summary data-de="Vorab-Check">Pre-show check</summary>
         <ul id="preflight"></ul>
-        <p class="hint">Red entries can stop the show; yellow ones are worth a look. The check is shown again when show mode starts.</p>
+        <p class="hint" data-de="Rote Einträge können die Show stoppen, gelbe sind einen Blick wert. Der Check erscheint beim Start des Show-Modus noch einmal.">Red entries can stop the show; yellow ones are worth a look. The check is shown again when show mode starts.</p>
       </details>
 
       <details class="card">
-        <summary>Pedal mapping and layers</summary>
-        <p class="hint">Tap <b>Learn</b>, then press one pedal or two pedals at the same time. Layer 2 only
+        <summary data-de="Pedal-Belegung und Ebenen">Pedal mapping and layers</summary>
+        <p class="hint" data-de="<b>Lernen</b> antippen, dann ein Pedal oder zwei Pedale gleichzeitig drücken. Ebene 2 <i>überschreibt</i> nur: Eine Eingabe ohne Eintrag in Ebene 2 macht dasselbe wie in Ebene 1. Die Standardwerte folgen den M-VAVE-Chocolate-Modi „Keyboard A“ (Pfeiltasten) und „Keyboard B“ (Bild↑, Bild↓, Leertaste, Enter).">Tap <b>Learn</b>, then press one pedal or two pedals at the same time. Layer 2 only
           <i>overrides</i> layer 1: an input without an entry in layer 2 does what it does in layer 1.
           Defaults follow the M-VAVE Chocolate modes "Keyboard A" (arrow keys) and "Keyboard B"
           (Page Up, Page Down, Space, Enter).</p>
         <div id="mapping"></div>
-        <button id="btn-reset-mapping" class="small">Reset mapping of both layers to defaults</button>
+        <button id="btn-reset-mapping" class="small" data-de="Belegung beider Ebenen auf Standard zurücksetzen">Reset mapping of both layers to defaults</button>
       </details>
 
       <details class="card">
-        <summary>Settings</summary>
+        <summary data-de="Einstellungen">Settings</summary>
         <div id="settings" class="settings">
-          <label>Fade-out duration (seconds)
-            <input type="number" id="set-fadeSeconds" min="0.5" max="30" step="0.5" inputmode="decimal"></label>
-          <label>Fade-in duration (seconds, 0 = no fade-in on normal Play)
-            <input type="number" id="set-fadeInSeconds" min="0" max="10" step="0.5" inputmode="decimal"></label>
-          <label>Window for two pedals pressed together (ms)
-            <input type="number" id="set-chordMs" min="20" max="400" step="10" inputmode="numeric"></label>
-          <label>Ignore a repeated press within (ms)
-            <input type="number" id="set-debounceMs" min="0" max="1000" step="10" inputmode="numeric"></label>
-          <label>Return to layer 1 after this many idle seconds (0 = never)
-            <input type="number" id="set-layerTimeoutSec" min="0" max="120" step="1" inputmode="numeric"></label>
-          <label>Next / Previous while a track plays
-            <select id="set-nextWhilePlaying">
-              <option value="switch">switch and play the new track at once</option>
-              <option value="cue">only select it; Play starts it</option>
+          <label><span data-de="Sprache">Language</span>
+            <select id="set-lang">
+              <option value="auto" data-de="Automatisch (wie das Gerät)">Automatic (like the device)</option>
+              <option value="de">Deutsch</option>
+              <option value="en">English</option>
             </select></label>
-          <label>After a track ends or is faded out
+          <label><span data-de="Ausblenden: Dauer (Sekunden)">Fade-out duration (seconds)</span>
+            <input type="number" id="set-fadeSeconds" min="0.5" max="30" step="0.5" inputmode="decimal"></label>
+          <label><span data-de="Einblenden: Dauer (Sekunden, 0 = kein Einblenden bei normalem Play)">Fade-in duration (seconds, 0 = no fade-in on normal Play)</span>
+            <input type="number" id="set-fadeInSeconds" min="0" max="10" step="0.5" inputmode="decimal"></label>
+          <label><span data-de="Zeitfenster für zwei gleichzeitig gedrückte Pedale (ms)">Window for two pedals pressed together (ms)</span>
+            <input type="number" id="set-chordMs" min="20" max="400" step="10" inputmode="numeric"></label>
+          <label><span data-de="Wiederholten Tritt ignorieren innerhalb von (ms)">Ignore a repeated press within (ms)</span>
+            <input type="number" id="set-debounceMs" min="0" max="1000" step="10" inputmode="numeric"></label>
+          <label><span data-de="Zurück zu Ebene 1 nach so vielen Sekunden Ruhe (0 = nie)">Return to layer 1 after this many idle seconds (0 = never)</span>
+            <input type="number" id="set-layerTimeoutSec" min="0" max="120" step="1" inputmode="numeric"></label>
+          <label><span data-de="Weiter / Zurück während ein Titel spielt">Next / Previous while a track plays</span>
+            <select id="set-nextWhilePlaying">
+              <option value="switch" data-de="wechseln und den neuen Titel sofort spielen">switch and play the new track at once</option>
+              <option value="cue" data-de="nur auswählen; Play startet ihn">only select it; Play starts it</option>
+            </select></label>
+          <label><span data-de="Nachdem ein Titel endet oder ausgeblendet wurde">After a track ends or is faded out</span>
             <select id="set-afterStop">
-              <option value="cueNext">select the next track</option>
-              <option value="stay">stay on the same track</option>
+              <option value="cueNext" data-de="den nächsten Titel auswählen">select the next track</option>
+              <option value="stay" data-de="beim selben Titel bleiben">stay on the same track</option>
             </select></label>
         </div>
       </details>
 
       <details class="card">
-        <summary>Android app and install</summary>
-        <p class="hint">An Android app (APK file) is more robust than this web page: it keeps playing in the
+        <summary data-de="Android-App und Installation">Android app and install</summary>
+        <p class="hint" data-de="Eine Android-App (APK-Datei) ist robuster als diese Webseite: Sie spielt im Hintergrund weiter und speichert die Titel in der App. <a href='https://github.com/timeipert/pedal-player/releases/latest' target='_blank' rel='noopener'>Neueste APK herunterladen</a>.">An Android app (APK file) is more robust than this web page: it keeps playing in the
           background and stores the tracks inside the app.
           <a href="https://github.com/timeipert/pedal-player/releases/latest" target="_blank" rel="noopener">Download the latest APK</a>.</p>
-        <p class="hint">To use this page like an app: in Chrome (Android) open the menu and choose "Install app" or
+        <p class="hint" data-de="Diese Seite wie eine App nutzen: In Chrome (Android) im Menü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen; in Safari (iPhone) auf Teilen tippen, dann „Zum Home-Bildschirm“.">To use this page like an app: in Chrome (Android) open the menu and choose "Install app" or
           "Add to Home screen"; in Safari (iPhone) tap Share, then "Add to Home Screen".</p>
       </details>
 
       <details class="card">
-        <summary>Pedal signal log</summary>
-        <p class="hint">Every key the pedal sends appears here. It shows which keys a pedal mode sends
+        <summary data-de="Pedal-Signal-Protokoll (technisch, englisch)">Pedal signal log</summary>
+        <p class="hint" data-de="Jede Taste, die das Pedal sendet, erscheint hier. So sieht man, welche Tasten ein Pedal-Modus sendet und ob zwei gedrückte Pedale als zwei Tasten oder als eine kombinierte Taste ankommen.">Every key the pedal sends appears here. It shows which keys a pedal mode sends
           and whether two pressed pedals arrive as two keys or as one combined key.</p>
         <ol id="keylog"></ol>
       </details>
@@ -121,7 +129,7 @@
     <div class="learn-box">
       <div id="learn-title">Press the pedal(s) for …</div>
       <div id="learn-keys">waiting …</div>
-      <button id="learn-cancel">Cancel</button>
+      <button id="learn-cancel" data-de="Abbrechen">Cancel</button>
     </div>
   </div>
 

@@ -99,7 +99,7 @@ class PedalInput(
         if (state.layerOnce && action != Action.LAYER_ONCE) state.layerOnce = false
         if (action == null) {
             state.log("(no action mapped to $combo)")
-            state.flash("Unmapped: $combo")
+            state.flash(tr("Unmapped: $combo", "Nicht belegt: $combo"))
             return
         }
         runAction(action, if (usedLayer == 2) "pedal, layer 2" else "pedal")
@@ -119,7 +119,7 @@ class PedalInput(
         if (save && action != null && learnKeys.isNotEmpty()) {
             val id = comboId(learnKeys)
             state.setBinding(learnLayer, id, action)
-            state.flash("Learned $id → ${action.short} (layer $learnLayer)")
+            state.flash(tr("Learned $id → ${action.short} (layer $learnLayer)", "Gelernt: $id → ${action.shortDe} (Ebene $learnLayer)"))
         }
         learnKeys.clear()
         state.learning = null

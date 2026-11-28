@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (app.state.showMode) {
-                    Toast.makeText(this@MainActivity, "Leave show mode first", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, tr("Leave show mode first", "Zuerst den Show-Modus beenden"), Toast.LENGTH_SHORT).show()
                 } else {
                     moveTaskToBack(true) // keep the player alive instead of closing it
                 }
@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (e: Exception) {
-            app.state.showError("The battery settings could not be opened: ${e.message}", e)
+            app.state.showError(tr("The battery settings could not be opened: ${e.message}", "Die Akku-Einstellungen konnten nicht geöffnet werden: ${e.message}"), e)
         }
     }
 

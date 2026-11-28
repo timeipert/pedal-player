@@ -17,17 +17,28 @@ import java.util.Date
 import java.util.Locale
 
 /** The actions a pedal or an on-screen button can trigger. */
-enum class Action(val id: String, val label: String, val short: String, val sym: String) {
-    PLAY_PAUSE("playPause", "Play / Pause", "Play / Pause", "⏯"),
-    PLAY("play", "Play (never pauses)", "Play", "▶"),
-    FADE_IN("fadeIn", "Play with fade-in", "Fade in", "↗"),
-    FADE_OUT("fadeOut", "Fade out (press again: stop at once)", "Fade out", "↘"),
-    STOP("stop", "Stop at once", "Stop", "■"),
-    PREV("prev", "Previous track", "Previous", "⏮"),
-    NEXT("next", "Next track", "Next", "⏭"),
-    RESTART("restart", "Play current track again from the start", "Again", "↺"),
-    LAYER_TOGGLE("layerToggle", "Switch pedal layer 1 / 2", "Layer", "⇅"),
-    LAYER_ONCE("layerOnce", "Layer 2 for the next press only", "Layer once", "②");
+enum class Action(
+    val id: String,
+    val label: String,
+    val labelDe: String,
+    val short: String,
+    val shortDe: String,
+    val sym: String,
+) {
+    PLAY_PAUSE("playPause", "Play / Pause", "Play / Pause", "Play / Pause", "Play / Pause", "⏯"),
+    PLAY("play", "Play (never pauses)", "Play (pausiert nie)", "Play", "Play", "▶"),
+    FADE_IN("fadeIn", "Play with fade-in", "Play mit Einblenden", "Fade in", "Einblenden", "↗"),
+    FADE_OUT("fadeOut", "Fade out (press again: stop at once)", "Ausblenden (nochmal drücken: sofort stoppen)", "Fade out", "Ausblenden", "↘"),
+    STOP("stop", "Stop at once", "Sofort stoppen", "Stop", "Stopp", "■"),
+    PREV("prev", "Previous track", "Vorheriger Titel", "Previous", "Zurück", "⏮"),
+    NEXT("next", "Next track", "Nächster Titel", "Next", "Weiter", "⏭"),
+    RESTART("restart", "Play current track again from the start", "Aktuellen Titel nochmal von vorn", "Again", "Nochmal", "↺"),
+    LAYER_TOGGLE("layerToggle", "Switch pedal layer 1 / 2", "Pedal-Ebene 1 / 2 wechseln", "Layer", "Ebene", "⇅"),
+    LAYER_ONCE("layerOnce", "Layer 2 for the next press only", "Ebene 2 nur für den nächsten Tritt", "Layer once", "Ebene einmal", "②");
+
+    /** The texts in the current language. */
+    val labelT: String get() = tr(label, labelDe)
+    val shortT: String get() = tr(short, shortDe)
 
     companion object {
         fun fromId(id: String?): Action? = entries.firstOrNull { it.id == id }
@@ -99,6 +110,16 @@ class AppState(context: Context) {
     var layer2 by mutableStateOf(loadMap("bindings2", DEFAULT_LAYER2))
         private set
 
+    init {
+        Lang.mode = prefs.getString("lang", "auto") ?: "auto"
+    }
+
+    /** "auto", "de" or "en". */
+    fun setLanguage(mode: String) {
+        Lang.mode = mode
+        prefs.edit().putString("lang", mode).apply()
+    }
+
     val logLines = mutableStateListOf<String>()
     var lastSignalAt by mutableLongStateOf(0L)
 
@@ -160,7 +181,7 @@ class AppState(context: Context) {
     private val layerReset = Runnable {
         layer = 1
         layerOnce = false
-        flash("Back to layer 1")
+        flash(tr("Back to layer 1", "Zurück zu Ebene 1"))
     }
 
     fun armLayerTimer() {

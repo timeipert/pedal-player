@@ -62,11 +62,13 @@ import androidx.compose.ui.unit.sp
 import app.pedalplayer.Action
 import app.pedalplayer.AppState
 import app.pedalplayer.Check
+import app.pedalplayer.Lang
 import app.pedalplayer.Level
 import app.pedalplayer.PedalInput
 import app.pedalplayer.PlayerEngine
 import app.pedalplayer.batteryInfo
 import app.pedalplayer.runPreflight
+import app.pedalplayer.tr
 import kotlinx.coroutines.delay
 
 /** Everything the screen can ask the activity to do. */
@@ -96,6 +98,14 @@ private val PAD_ORDER = listOf(
     Action.FADE_IN, Action.FADE_OUT,
     Action.RESTART, Action.LAYER_TOGGLE,
 )
+
+/** Display text of the internal playback state ("PLAYING", "FADING OUT", "PAUSED", "STOPPED"). */
+private fun stateText(state: String): String = when (state) {
+    "PLAYING" -> tr("PLAYING", "SPIELT")
+    "FADING OUT" -> tr("FADING OUT", "BLENDET AUS")
+    "PAUSED" -> tr("PAUSED", "PAUSE")
+    else -> tr("STOPPED", "GESTOPPT")
+}
 
 private fun fmt(ms: Long): String {
     val s = (ms.coerceAtLeast(0) / 1000)
@@ -167,37 +177,37 @@ fun PlayerScreen(
                 }
                 confirmDelete?.let { i ->
                     ConfirmDialog(
-                        title = "Remove track?",
-                        text = "\"${engine.tracks.getOrNull(i)?.name}\" is removed from the setlist and from the app's storage.",
-                        confirm = "Remove",
+                        title = tr("Remove track?", "Titel entfernen?"),
+                        text = tr("\"${engine.tracks.getOrNull(i)?.name}\" is removed from the setlist and from the app's storage.", "„${engine.tracks.getOrNull(i)?.name}“ wird aus der Setlist und aus dem Speicher der App entfernt."),
+                        confirm = tr("Remove", "Entfernen"),
                         onConfirm = { engine.removeTrack(i); confirmDelete = null },
                         onDismiss = { confirmDelete = null },
                     )
                 }
                 if (confirmQuit) {
                     ConfirmDialog(
-                        title = "Quit the player?",
-                        text = "The music stops and the player closes.",
-                        confirm = "Quit",
+                        title = tr("Quit the player?", "Player beenden?"),
+                        text = tr("The music stops and the player closes.", "Die Musik stoppt und der Player schließt sich."),
+                        confirm = tr("Quit", "Beenden"),
                         onConfirm = { confirmQuit = false; actions.quit() },
                         onDismiss = { confirmQuit = false },
                     )
                 }
                 if (confirmRestore) {
                     ConfirmDialog(
-                        title = "Restore a backup?",
-                        text = "The current setlist is replaced by the one in the backup file.",
-                        confirm = "Choose file",
+                        title = tr("Restore a backup?", "Sicherung wiederherstellen?"),
+                        text = tr("The current setlist is replaced by the one in the backup file.", "Die aktuelle Setlist wird durch die Setlist aus der Sicherungsdatei ersetzt."),
+                        confirm = tr("Choose file", "Datei wählen"),
                         onConfirm = { confirmRestore = false; actions.restore() },
                         onDismiss = { confirmRestore = false },
                     )
                 }
                 startProblems?.let { bad ->
                     ConfirmDialog(
-                        title = "Problems found",
+                        title = tr("Problems found", "Probleme gefunden"),
                         text = bad.joinToString("\n\n") { "• ${it.text}" + if (it.detail.isNotEmpty()) "\n  ${it.detail}" else "" } +
-                            "\n\nStart show mode anyway?",
-                        confirm = "Start anyway",
+                            tr("\n\nStart show mode anyway?", "\n\nShow-Modus trotzdem starten?"),
+                        confirm = tr("Start anyway", "Trotzdem starten"),
                         onConfirm = { startProblems = null; actions.toggleShowMode() },
                         onDismiss = { startProblems = null },
                     )
@@ -214,7 +224,7 @@ private fun ConfirmDialog(title: String, text: String, confirm: String, onConfir
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) } },
     )
 }
 
@@ -226,7 +236,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
         Row(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusRow(state, tick, onToggleShow)
-                if (state.pedalLost) Banner("PEDAL DISCONNECTED – use the buttons or reconnect the pedal", StopRed)
+                if (state.pedalLost) Banner(tr("PEDAL DISCONNECTED – use the buttons or reconnect the pedal", "PEDAL GETRENNT – die Buttons benutzen oder das Pedal neu verbinden"), StopRed)
                 NowPanel(engine, state, tick, compact = true)
                 Queue(engine)
             }
@@ -235,7 +245,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
     } else {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusRow(state, tick, onToggleShow)
-            if (state.pedalLost) Banner("PEDAL DISCONNECTED – use the buttons or reconnect the pedal", StopRed)
+            if (state.pedalLost) Banner(tr("PEDAL DISCONNECTED – use the buttons or reconnect the pedal", "PEDAL GETRENNT – die Buttons benutzen oder das Pedal neu verbinden"), StopRed)
             NowPanel(engine, state, tick, compact = false)
             Pads(engine, state, Modifier.weight(1f).fillMaxWidth(), rowHeight = null)
             Queue(engine)
@@ -282,51 +292,64 @@ private fun SetupLayout(
         NowPanel(engine, state, tick, compact = false)
         Pads(engine, state, Modifier.fillMaxWidth(), rowHeight = 76.dp)
 
-        Section("Pre-show check", startOpen = true) {
+        Section(tr("Pre-show check", "Vorab-Check"), startOpen = true) {
             val checks = remember(tick / 10) { runPreflight(context, state, engine) }
             for (c in checks) CheckRow(c)
-            if (checks.any { it.text.startsWith("Battery saving") && it.level == Level.WARN }) {
-                OutlinedButton(onClick = actions.batterySettings) { Text("Open battery settings") }
+            if (checks.any { it.kind == "battery-saving" }) {
+                OutlinedButton(onClick = actions.batterySettings) { Text(tr("Open battery settings", "Akku-Einstellungen öffnen")) }
             }
             Text(
-                "Red entries can stop the show; yellow ones are worth a look. The check runs again when show mode starts.",
+                tr("Red entries can stop the show; yellow ones are worth a look. The check runs again when show mode starts.", "Rote Einträge können die Show stoppen, gelbe sind einen Blick wert. Der Check läuft beim Start des Show-Modus noch einmal."),
                 color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
             )
         }
 
-        Section("Tracks", startOpen = true) {
+        Section(tr("Tracks", "Titel"), startOpen = true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = actions.importFiles) { Text("Add files") }
-                OutlinedButton(onClick = actions.importFolder) { Text("Add folder") }
+                Button(onClick = actions.importFiles) { Text(tr("Add files", "Dateien hinzufügen")) }
+                OutlinedButton(onClick = actions.importFolder) { Text(tr("Add folder", "Ordner hinzufügen")) }
             }
             Text(
-                "Files are copied into the player, so the originals can be deleted afterwards. " +
-                    "A batch is sorted by file name: name the files 01, 02, 03 … in setlist order.",
+                tr(
+                    "Files are copied into the player, so the originals can be deleted afterwards. " +
+                        "A batch is sorted by file name: name the files 01, 02, 03 … in setlist order.",
+                    "Die Dateien werden in den Player kopiert, die Originale können danach gelöscht werden. " +
+                        "Eine Auswahl wird nach Dateinamen sortiert: die Dateien 01, 02, 03 … in Setlist-Reihenfolge benennen.",
+                ),
                 color = Dim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp),
             )
             TrackList(engine, onDelete)
         }
 
-        Section("Safety copy of the tracks") {
+        Section(tr("Safety copy of the tracks", "Sicherungskopie der Titel")) {
             Text(
-                "The tracks are stored inside the player and stay there until the app is uninstalled or its " +
-                    "storage is cleared in the Android settings. A backup is one file with all tracks and the order. " +
-                    "Save it to Downloads or a cloud drive, and keep the original audio files on a computer as well.",
+                tr(
+                    "The tracks are stored inside the player and stay there until the app is uninstalled or its " +
+                        "storage is cleared in the Android settings. A backup is one file with all tracks and the order. " +
+                        "Save it to Downloads or a cloud drive, and keep the original audio files on a computer as well.",
+                    "Die Titel sind im Player gespeichert und bleiben dort, bis die App deinstalliert oder ihr " +
+                        "Speicher in den Android-Einstellungen geleert wird. Eine Sicherung ist eine Datei mit allen Titeln und der Reihenfolge. " +
+                        "Sie in Downloads oder in einer Cloud speichern, und die Original-Audiodateien zusätzlich auf einem Computer aufbewahren.",
+                ),
                 color = Dim, fontSize = 14.sp,
             )
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = actions.backup) { Text("Save backup") }
-                OutlinedButton(onClick = onRestore) { Text("Restore backup") }
+                Button(onClick = actions.backup) { Text(tr("Save backup", "Sicherung speichern")) }
+                OutlinedButton(onClick = onRestore) { Text(tr("Restore backup", "Sicherung wiederherstellen")) }
             }
         }
 
-        Section("Pedal mapping and layers") { MappingSection(state, input) }
-        Section("Settings") { SettingsSection(state) }
+        Section(tr("Pedal mapping and layers", "Pedal-Belegung und Ebenen")) { MappingSection(state, input) }
+        Section(tr("Settings", "Einstellungen")) { SettingsSection(state) }
 
-        Section("Pedal signal log") {
+        Section(tr("Pedal signal log (technical, English)", "Pedal-Signal-Protokoll (technisch, englisch)")) {
             Text(
-                "Every key the pedal sends appears here, with the device name. This shows which keys a pedal " +
-                    "mode sends and whether two pressed pedals arrive as two keys or as one combined key.",
+                tr(
+                    "Every key the pedal sends appears here, with the device name. This shows which keys a pedal " +
+                        "mode sends and whether two pressed pedals arrive as two keys or as one combined key.",
+                    "Jede Taste, die das Pedal sendet, erscheint hier, mit dem Gerätenamen. So sieht man, welche Tasten ein Pedal-Modus " +
+                        "sendet und ob zwei gedrückte Pedale als zwei Tasten oder als eine kombinierte Taste ankommen.",
+                ),
                 color = Dim, fontSize = 14.sp,
             )
             Column(Modifier.padding(top = 6.dp)) {
@@ -334,8 +357,8 @@ private fun SetupLayout(
             }
         }
 
-        Section("App") {
-            OutlinedButton(onClick = onQuit) { Text("Quit player (stops the music)") }
+        Section(tr("App", "App")) {
+            OutlinedButton(onClick = onQuit) { Text(tr("Quit player (stops the music)", "Player beenden (stoppt die Musik)")) }
         }
         Spacer(Modifier.height(40.dp))
     }
@@ -396,15 +419,15 @@ private fun StatusRow(state: AppState, tick: Int, onToggleShow: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (state.keyboards.isEmpty()) Chip("No pedal connected", StopRed)
-        else Chip("Pedal: ${state.keyboards.joinToString()}", PlayGreen)
+        if (state.keyboards.isEmpty()) Chip(tr("No pedal connected", "Kein Pedal verbunden"), StopRed)
+        else Chip(tr("Pedal: ${state.keyboards.joinToString()}", "Pedal: ${state.keyboards.joinToString()}"), PlayGreen)
         val ago = state.secondsSinceSignal()
-        Chip(if (ago < 0) "no signal yet" else if (ago < 2) "signal just now" else "last signal ${ago}s ago", if (ago < 0) FadeOrange else Dim)
-        if (state.effectiveLayer == 2) Chip(if (state.layerOnce) "LAYER 2 · next press" else "LAYER 2", LayerPurple, filled = true)
-        else Chip("Layer 1", Dim)
-        Chip(if (state.volumePercent == 0) "VOLUME 0" else "Vol ${state.volumePercent}%", if (state.volumePercent == 0) StopRed else if (state.volumePercent < 30) FadeOrange else Dim)
+        Chip(if (ago < 0) tr("no signal yet", "noch kein Signal") else if (ago < 2) tr("signal just now", "Signal gerade eben") else tr("last signal ${ago}s ago", "letztes Signal vor $ago s"), if (ago < 0) FadeOrange else Dim)
+        if (state.effectiveLayer == 2) Chip(if (state.layerOnce) tr("LAYER 2 · next press", "EBENE 2 · nächster Tritt") else tr("LAYER 2", "EBENE 2"), LayerPurple, filled = true)
+        else Chip(tr("Layer 1", "Ebene 1"), Dim)
+        Chip(if (state.volumePercent == 0) tr("VOLUME 0", "LAUTSTÄRKE 0") else tr("Vol ${state.volumePercent}%", "Lautst. ${state.volumePercent} %"), if (state.volumePercent == 0) StopRed else if (state.volumePercent < 30) FadeOrange else Dim)
         val (battery, charging) = remember(tick / 25) { batteryInfo(context) }
-        if (!charging && battery < 30) Chip("Battery $battery%", if (battery < 15) StopRed else FadeOrange)
+        if (!charging && battery < 30) Chip(tr("Battery $battery%", "Akku $battery %"), if (battery < 15) StopRed else FadeOrange)
 
         if (state.showMode) {
             // Leaving show mode needs a long press, so a brushing touch cannot end the show setup.
@@ -412,12 +435,12 @@ private fun StatusRow(state: AppState, tick: Int, onToggleShow: () -> Unit) {
                 Modifier.background(Color(0xFF5A1A1A), RoundedCornerShape(50))
                     .pointerInput(Unit) { detectTapGestures(onLongPress = { onToggleShow() }) }
                     .padding(horizontal = 14.dp, vertical = 9.dp),
-            ) { Text("Hold to leave show mode", fontSize = 14.sp) }
+            ) { Text(tr("Hold to leave show mode", "Gedrückt halten zum Beenden"), fontSize = 14.sp) }
         } else {
             Button(
                 onClick = onToggleShow,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF262626), contentColor = Color.White),
-            ) { Text("Start show mode") }
+            ) { Text(tr("Start show mode", "Show-Modus starten")) }
         }
     }
 }
@@ -460,12 +483,12 @@ private fun NowPanel(engine: PlayerEngine, state: AppState, tick: Int, compact: 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                now.state,
+                stateText(now.state),
                 Modifier.background(color, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
                 color = if (now.state == "STOPPED") Color.White else Color.Black,
                 fontWeight = FontWeight.ExtraBold, fontSize = 17.sp,
             )
-            if (layer2) Chip("LAYER 2", LayerPurple, filled = true)
+            if (layer2) Chip(tr("LAYER 2", "EBENE 2"), LayerPurple, filled = true)
             Spacer(Modifier.weight(1f))
             Text(state.flashText, Modifier.alpha(flashAlpha), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
         }
@@ -485,7 +508,7 @@ private fun NowPanel(engine: PlayerEngine, state: AppState, tick: Int, compact: 
             trackColor = Line,
         )
         Text(now.nextLabel, Modifier.padding(top = 4.dp), color = Dim, fontSize = 17.sp, maxLines = 1)
-        if (engine.tracks.isNotEmpty()) Text("Track ${engine.current + 1} of ${engine.tracks.size}", color = Dim, fontSize = 13.sp)
+        if (engine.tracks.isNotEmpty()) Text(tr("Track ${engine.current + 1} of ${engine.tracks.size}", "Titel ${engine.current + 1} von ${engine.tracks.size}"), color = Dim, fontSize = 13.sp)
     }
 }
 
@@ -528,7 +551,7 @@ private fun PadButton(a: Action, state: AppState, modifier: Modifier, onClick: (
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(a.sym, fontSize = 28.sp)
-            Text(a.short, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(a.shortT, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
     }
 }
@@ -538,7 +561,7 @@ private fun TrackList(engine: PlayerEngine, onDelete: (Int) -> Unit) {
     // Reading the version makes this list redraw when a track starts or stops playing.
     @Suppress("UNUSED_EXPRESSION") engine.version
     if (engine.tracks.isEmpty()) {
-        Text("No tracks yet. Use \"Add files\" or \"Add folder\".", color = Dim)
+        Text(tr("No tracks yet. Use \"Add files\" or \"Add folder\".", "Noch keine Titel. „Dateien hinzufügen“ oder „Ordner hinzufügen“ benutzen."), color = Dim)
         return
     }
     engine.tracks.forEachIndexed { i, t ->
@@ -559,7 +582,7 @@ private fun TrackList(engine: PlayerEngine, onDelete: (Int) -> Unit) {
                     color = if (bad) StopRed else if (playing) PlayGreen else Color.White,
                     fontWeight = if (playing) FontWeight.Bold else FontWeight.Normal,
                 )
-                if (bad) Text("⚠ file missing or not playable", color = StopRed, fontSize = 12.sp)
+                if (bad) Text(tr("⚠ file missing or not playable", "⚠ Datei fehlt oder nicht abspielbar"), color = StopRed, fontSize = 12.sp)
             }
             Text(if (t.durationMs > 0) fmt(t.durationMs) else "", color = Dim, fontFamily = FontFamily.Monospace)
             TextButton(onClick = { engine.moveTrack(i, -1) }) { Text("↑") }
@@ -573,9 +596,14 @@ private fun TrackList(engine: PlayerEngine, onDelete: (Int) -> Unit) {
 @Composable
 private fun MappingSection(state: AppState, input: PedalInput) {
     Text(
-        "Tap Learn, then press one pedal or two pedals at the same time. Layer 2 only overrides layer 1: " +
-            "an input without an entry in layer 2 does what it does in layer 1. The defaults follow the " +
-            "M-VAVE Chocolate modes \"Keyboard A\" (arrow keys) and \"Keyboard B\" (Page Up, Page Down, Space, Enter).",
+        tr(
+            "Tap Learn, then press one pedal or two pedals at the same time. Layer 2 only overrides layer 1: " +
+                "an input without an entry in layer 2 does what it does in layer 1. The defaults follow the " +
+                "M-VAVE Chocolate modes \"Keyboard A\" (arrow keys) and \"Keyboard B\" (Page Up, Page Down, Space, Enter).",
+            "Auf „Lernen“ tippen, dann ein Pedal oder zwei Pedale gleichzeitig drücken. Ebene 2 überschreibt nur Ebene 1: " +
+                "Eine Eingabe ohne Eintrag in Ebene 2 macht dasselbe wie in Ebene 1. Die Standardwerte folgen den " +
+                "M-VAVE-Chocolate-Modi „Keyboard A“ (Pfeiltasten) und „Keyboard B“ (Bild↑, Bild↓, Leertaste, Enter).",
+        ),
         color = Dim, fontSize = 14.sp,
     )
     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -587,19 +615,19 @@ private fun MappingSection(state: AppState, input: PedalInput) {
                     containerColor = if (on) LayerPurple else Color(0xFF262626),
                     contentColor = if (on) Color.Black else Color.White,
                 ),
-            ) { Text("Layer $n", fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal) }
+            ) { Text(tr("Layer $n", "Ebene $n"), fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal) }
         }
     }
     val map = state.bindingsOf(state.editLayer)
     for (a in Action.entries) {
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${a.sym}  ${a.label}", Modifier.weight(1f), fontSize = 16.sp)
-                OutlinedButton(onClick = { input.startLearn(a) }) { Text("Learn") }
+                Text("${a.sym}  ${a.labelT}", Modifier.weight(1f), fontSize = 16.sp)
+                OutlinedButton(onClick = { input.startLearn(a) }) { Text(tr("Learn", "Lernen")) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val keys = map.filterValues { it == a.id }.keys.sorted()
-                if (keys.isEmpty()) Text("none", color = Dim, fontSize = 13.sp)
+                if (keys.isEmpty()) Text(tr("none", "keine"), color = Dim, fontSize = 13.sp)
                 for (k in keys) {
                     Row(
                         Modifier.background(Color(0xFF222222), RoundedCornerShape(6.dp)).padding(start = 8.dp),
@@ -612,31 +640,46 @@ private fun MappingSection(state: AppState, input: PedalInput) {
             }
         }
     }
-    TextButton(onClick = { state.resetBindings() }) { Text("Reset both layers to defaults") }
+    TextButton(onClick = { state.resetBindings() }) { Text(tr("Reset both layers to defaults", "Beide Ebenen auf Standard zurücksetzen")) }
 }
 
 @Composable
 private fun SettingsSection(state: AppState) {
     val s = state.settings
-    Stepper("Fade-out duration", "%.1f s".format(s.fadeSeconds),
+    // Language: "auto" follows the phone's language.
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(tr("Language", "Sprache"), Modifier.weight(1f))
+        for ((mode, label) in listOf("auto" to tr("Auto", "Auto"), "de" to "Deutsch", "en" to "English")) {
+            val on = Lang.mode == mode
+            Button(
+                onClick = { state.setLanguage(mode) },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (on) PlayGreen else Color(0xFF262626),
+                    contentColor = if (on) Color.Black else Color.White,
+                ),
+            ) { Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal) }
+        }
+    }
+    Stepper(tr("Fade-out duration", "Ausblenden: Dauer"), "%.1f s".format(s.fadeSeconds),
         { state.updateSettings(s.copy(fadeSeconds = (s.fadeSeconds - 0.5f).coerceAtLeast(0.5f))) },
         { state.updateSettings(s.copy(fadeSeconds = (s.fadeSeconds + 0.5f).coerceAtMost(30f))) })
-    Stepper("Fade-in duration (0 = none on Play)", if (s.fadeInSeconds == 0f) "off" else "%.1f s".format(s.fadeInSeconds),
+    Stepper(tr("Fade-in duration (0 = none on Play)", "Einblenden: Dauer (0 = keins bei Play)"), if (s.fadeInSeconds == 0f) tr("off", "aus") else "%.1f s".format(s.fadeInSeconds),
         { state.updateSettings(s.copy(fadeInSeconds = (s.fadeInSeconds - 0.5f).coerceAtLeast(0f))) },
         { state.updateSettings(s.copy(fadeInSeconds = (s.fadeInSeconds + 0.5f).coerceAtMost(10f))) })
-    Stepper("Window for two pedals together", "${s.chordMs} ms",
+    Stepper(tr("Window for two pedals together", "Zeitfenster für zwei Pedale zugleich"), "${s.chordMs} ms",
         { state.updateSettings(s.copy(chordMs = (s.chordMs - 10).coerceAtLeast(20))) },
         { state.updateSettings(s.copy(chordMs = (s.chordMs + 10).coerceAtMost(400))) })
-    Stepper("Ignore a repeated press within", "${s.debounceMs} ms",
+    Stepper(tr("Ignore a repeated press within", "Wiederholten Tritt ignorieren innerhalb"), "${s.debounceMs} ms",
         { state.updateSettings(s.copy(debounceMs = (s.debounceMs - 10).coerceAtLeast(0))) },
         { state.updateSettings(s.copy(debounceMs = (s.debounceMs + 10).coerceAtMost(1000))) })
-    Stepper("Return to layer 1 after idle (0 = never)", if (s.layerTimeoutSec == 0) "never" else "${s.layerTimeoutSec} s",
+    Stepper(tr("Return to layer 1 after idle (0 = never)", "Zurück zu Ebene 1 nach Ruhe (0 = nie)"), if (s.layerTimeoutSec == 0) tr("never", "nie") else "${s.layerTimeoutSec} s",
         { state.updateSettings(s.copy(layerTimeoutSec = (s.layerTimeoutSec - 1).coerceAtLeast(0))) },
         { state.updateSettings(s.copy(layerTimeoutSec = (s.layerTimeoutSec + 1).coerceAtMost(120))) })
-    Toggle("Next/Previous while playing starts the new track at once", s.switchWhilePlaying) {
+    Toggle(tr("Next/Previous while playing starts the new track at once", "Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort"), s.switchWhilePlaying) {
         state.updateSettings(s.copy(switchWhilePlaying = it))
     }
-    Toggle("After a track ends or fades out, select the next track", s.cueNextAfterStop) {
+    Toggle(tr("After a track ends or fades out, select the next track", "Nach Ende oder Ausblenden den nächsten Titel auswählen"), s.cueNextAfterStop) {
         state.updateSettings(s.copy(cueNextAfterStop = it))
     }
 }
@@ -669,10 +712,10 @@ private fun LearnOverlay(action: Action, layerNo: Int, keys: String, onCancel: (
             Modifier.background(Panel, RoundedCornerShape(16.dp)).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Layer $layerNo: press the pedal(s) for", fontSize = 18.sp)
-            Text(action.label, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(keys.ifEmpty { "waiting …" }, Modifier.padding(vertical = 16.dp), fontSize = 24.sp, fontFamily = FontFamily.Monospace)
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            Text(tr("Layer $layerNo: press the pedal(s) for", "Ebene $layerNo: Pedal(e) drücken für"), fontSize = 18.sp)
+            Text(action.labelT, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(keys.ifEmpty { tr("waiting …", "warte …") }, Modifier.padding(vertical = 16.dp), fontSize = 24.sp, fontFamily = FontFamily.Monospace)
+            TextButton(onClick = onCancel) { Text(tr("Cancel", "Abbrechen")) }
         }
     }
 }

@@ -120,7 +120,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                     }
                     fading = false
                     track?.let { if (it.id !in problems) problems.add(it.id) }
-                    state.showError("Cannot play \"$name\" (${error.errorCodeName})", error)
+                    state.showError(tr("Cannot play \"$name\" (${error.errorCodeName})", "„$name“ lässt sich nicht abspielen (${error.errorCodeName})"), error)
                     bump()
                 }
             })
@@ -289,35 +289,35 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                 Action.RESTART -> restart()
                 Action.LAYER_TOGGLE -> {
                     state.toggleLayer()
-                    "layer ${state.layer}"
+                    tr("layer ${state.layer}", "Ebene ${state.layer}")
                 }
                 Action.LAYER_ONCE -> {
                     state.armLayerOnce()
-                    "next press: layer 2"
+                    tr("next press: layer 2", "nächster Tritt: Ebene 2")
                 }
             }
         } catch (t: Throwable) {
-            state.showError("${action.short} failed: ${t.message}", t)
+            state.showError(tr("${action.short} failed: ${t.message}", "${action.shortDe} fehlgeschlagen: ${t.message}"), t)
             null
         }
         val suffix = note?.let { " ($it)" } ?: ""
-        state.flash("${action.sym}  ${action.short}$suffix")
+        state.flash("${action.sym}  ${action.shortT}$suffix")
         state.log("→ ${action.label}$suffix${if (source != "pedal") " [$source]" else ""}")
         bump()
     }
 
     private fun play(): String? {
-        val t = currentTrack() ?: return "no tracks"
+        val t = currentTrack() ?: return tr("no tracks", "keine Titel")
         val d = deckWith(t.id)
-        if (d != null && d.active && !d.fading) return "already playing"
+        if (d != null && d.active && !d.fading) return tr("already playing", "spielt schon")
         startTrack(t, fromStart = false) // during a fade: cancels the fade
         return null
     }
 
     private fun fadeIn(): String? {
-        val t = currentTrack() ?: return "no tracks"
+        val t = currentTrack() ?: return tr("no tracks", "keine Titel")
         val d = deckWith(t.id)
-        if (d != null && d.active && !d.fading) return "already playing"
+        if (d != null && d.active && !d.fading) return tr("already playing", "spielt schon")
         // Duration: the fade-in setting, or the fade-out duration when the fade-in setting is 0.
         val s = state.settings
         startTrack(t, fromStart = false, fadeInOverride = if (s.fadeInSeconds > 0f) s.fadeInSeconds else s.fadeSeconds)
@@ -325,11 +325,11 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     private fun playPause(): String? {
-        val t = currentTrack() ?: return "no tracks"
+        val t = currentTrack() ?: return tr("no tracks", "keine Titel")
         val d = deckWith(t.id)
         if (d != null && d.active && !d.fading) {
             silence(d, 0.03f, reset = false)
-            return "paused"
+            return tr("paused", "pausiert")
         }
         startTrack(t, fromStart = false)
         return null
@@ -342,9 +342,9 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         }
         fadingDeck()?.let { d -> // second press during a fade: stop at once
             silence(d, 0.03f, reset = true) { afterStop(d) }
-            return "stopped"
+            return tr("stopped", "gestoppt")
         }
-        return "nothing playing"
+        return tr("nothing playing", "nichts spielt")
     }
 
     fun stopAll(): String? {
@@ -353,9 +353,9 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     private fun move(delta: Int): String? {
-        if (tracks.isEmpty()) return "no tracks"
+        if (tracks.isEmpty()) return tr("no tracks", "keine Titel")
         val target = (current + delta).coerceIn(0, tracks.size - 1)
-        if (target == current) return if (delta > 0) "last track" else "first track"
+        if (target == current) return if (delta > 0) tr("last track", "letzter Titel") else tr("first track", "erster Titel")
         val oldDeck = currentTrack()?.let { deckWith(it.id) }
         val wasPlaying = oldDeck != null && oldDeck.active && !oldDeck.fading
         if (oldDeck != null && !oldDeck.active) oldDeck.player.seekTo(0) // a paused track starts fresh
@@ -366,7 +366,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     private fun restart(): String? {
-        val t = currentTrack() ?: return "no tracks"
+        val t = currentTrack() ?: return tr("no tracks", "keine Titel")
         startTrack(t, fromStart = true)
         return null
     }
@@ -393,8 +393,8 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         }
         val selectedDiffers = track != null && track.id != currentTrack()?.id
         val next = if (selectedDiffers) currentTrack() else tracks.getOrNull(current + 1)
-        val nextLabel = "${if (selectedDiffers) "Selected" else "Next"}: ${next?.name ?: "–"}"
-        return NowInfo(st, track?.name ?: "No tracks loaded", pos, dur, nextLabel)
+        val nextLabel = "${if (selectedDiffers) tr("Selected", "Gewählt") else tr("Next", "Weiter")}: ${next?.name ?: "–"}"
+        return NowInfo(st, track?.name ?: tr("No tracks loaded", "Keine Titel geladen"), pos, dur, nextLabel)
     }
 
     // ---------- Setlist storage ----------
@@ -431,7 +431,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     /** Last resort when both setlist files are unusable: list the audio files that are still on disk. */
     private fun rebuildFromFiles(): List<Track> {
         val files = tracksDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.sortedBy { it.name } ?: return emptyList()
-        if (files.isNotEmpty()) state.showError("The setlist was damaged. ${files.size} tracks were found again, but their names are lost")
+        if (files.isNotEmpty()) state.showError(tr("The setlist was damaged. ${files.size} tracks were found again, but their names are lost", "Die Setlist war beschädigt. ${files.size} Titel wurden wiedergefunden, ihre Namen sind aber verloren"))
         return files.map { Track(it.nameWithoutExtension, it.nameWithoutExtension, it, readDuration(it)) }
     }
 
@@ -454,7 +454,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         val tmp = File(setlistFile.path + ".tmp")
         tmp.writeText(text)
         if (setlistFile.exists()) setlistFile.copyTo(File(setlistFile.path + ".bak"), overwrite = true)
-        if (!tmp.renameTo(setlistFile)) state.showError("The setlist could not be saved")
+        if (!tmp.renameTo(setlistFile)) state.showError(tr("The setlist could not be saved", "Die Setlist konnte nicht gespeichert werden"))
     }
 
     private fun saveSetlist() = writeSetlistText(setlistJson())
@@ -465,7 +465,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
      */
     fun importTracks(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        state.flash("Importing ${uris.size} file(s) …")
+        state.flash(tr("Importing ${uris.size} file(s) …", "${uris.size} Datei(en) werden importiert …"))
         io.execute {
             val added = mutableListOf<Track>()
             for (uri in uris) {
@@ -480,11 +480,11 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                         file.outputStream().use { input.copyTo(it) }
                     }
                     val duration = readDuration(file)
-                    require(duration > 0) { "this does not look like a playable audio file" }
+                    require(duration > 0) { tr("this does not look like a playable audio file", "das ist offenbar keine abspielbare Audiodatei") }
                     added += Track(id, display.substringBeforeLast('.'), file, duration)
                 } catch (e: Exception) {
                     file?.delete()
-                    main.post { state.showError("\"${displayName(uri) ?: uri}\" was not added: ${e.message}", e) }
+                    main.post { state.showError(tr("\"${displayName(uri) ?: uri}\" was not added: ${e.message}", "„${displayName(uri) ?: uri}“ wurde nicht hinzugefügt: ${e.message}"), e) }
                 }
             }
             added.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -492,7 +492,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                 tracks.addAll(added)
                 saveSetlist()
                 preload()
-                state.flash("Imported ${added.size} file(s)")
+                state.flash(tr("Imported ${added.size} file(s)", "${added.size} Datei(en) importiert"))
                 bump()
             }
         }
@@ -518,17 +518,17 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                     }
                 }
             } catch (e: Exception) {
-                main.post { state.showError("The folder could not be read: ${e.message}", e) }
+                main.post { state.showError(tr("The folder could not be read: ${e.message}", "Der Ordner konnte nicht gelesen werden: ${e.message}"), e) }
             }
             main.post {
-                if (found.isEmpty()) state.showError("No audio files found in that folder") else importTracks(found)
+                if (found.isEmpty()) state.showError(tr("No audio files found in that folder", "In diesem Ordner wurden keine Audiodateien gefunden")) else importTracks(found)
             }
         }
     }
 
     /** Writes the setlist and all audio files into one zip file chosen by the user (a safety copy). */
     fun exportBackup(uri: Uri) {
-        state.flash("Saving backup …")
+        state.flash(tr("Saving backup …", "Sicherung wird gespeichert …"))
         val snapshot = tracks.toList()
         val json = setlistJson()
         io.execute {
@@ -547,16 +547,16 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                         }
                     }
                 }
-                main.post { state.flash("Backup saved (${snapshot.size} tracks)") }
+                main.post { state.flash(tr("Backup saved (${snapshot.size} tracks)", "Sicherung gespeichert (${snapshot.size} Titel)")) }
             } catch (e: Exception) {
-                main.post { state.showError("The backup failed: ${e.message}", e) }
+                main.post { state.showError(tr("The backup failed: ${e.message}", "Die Sicherung ist fehlgeschlagen: ${e.message}"), e) }
             }
         }
     }
 
     /** Restores a backup written by [exportBackup]; the current setlist is replaced. */
     fun importBackup(uri: Uri) {
-        state.flash("Restoring backup …")
+        state.flash(tr("Restoring backup …", "Sicherung wird wiederhergestellt …"))
         io.execute {
             try {
                 var count = 0
@@ -581,16 +581,16 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                         e = zin.nextEntry
                     }
                 }
-                val text = requireNotNull(setlist) { "this file is not a Pedal Player backup" }
+                val text = requireNotNull(setlist) { tr("this file is not a Pedal Player backup", "das ist keine Pedal-Player-Sicherung") }
                 JSONObject(text).getJSONArray("tracks") // must parse before it replaces the setlist
                 main.post {
                     stopAll()
                     writeSetlistText(text)
                     loadSetlist()
-                    state.flash("Restored $count tracks")
+                    state.flash(tr("Restored $count tracks", "$count Titel wiederhergestellt"))
                 }
             } catch (e: Exception) {
-                main.post { state.showError("The backup could not be restored: ${e.message}", e) }
+                main.post { state.showError(tr("The backup could not be restored: ${e.message}", "Die Sicherung konnte nicht wiederhergestellt werden: ${e.message}"), e) }
             }
         }
     }
@@ -685,7 +685,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
             if (stalled > 5000 && !d.stallReported) {
                 d.stallReported = true
                 val name = tracks.firstOrNull { it.id == d.trackId }?.name ?: "track"
-                state.showError("Audio stalled: \"$name\"")
+                state.showError(tr("Audio stalled: \"$name\"", "Ton hängt: „$name“"))
             }
         }
         if (++watchdogRuns % 10 == 0) checkFiles()

@@ -23,7 +23,7 @@ class PlaybackService : Service() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CHANNEL, tr("Playback", "Wiedergabe"), NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
@@ -34,8 +34,8 @@ class PlaybackService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_play)
-            .setContentTitle("Pedal Player is running")
-            .setContentText("Tap to open the player")
+            .setContentTitle(tr("Pedal Player is running", "Pedal Player läuft"))
+            .setContentText(tr("Tap to open the player", "Zum Öffnen antippen"))
             .setContentIntent(open)
             .setOngoing(true)
             .build()

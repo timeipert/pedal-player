@@ -14,7 +14,7 @@ import android.provider.Settings
 enum class Level { OK, WARN, BAD }
 
 /** One line of the pre-show check. [BAD] entries can stop the show; [WARN] entries are worth a look. */
-data class Check(val level: Level, val text: String, val detail: String = "")
+data class Check(val level: Level, val text: String, val detail: String = "", val kind: String = "")
 
 /** Battery level in percent and whether the phone is charging. */
 fun batteryInfo(context: Context): Pair<Int, Boolean> {
@@ -28,72 +28,114 @@ fun batteryInfo(context: Context): Pair<Int, Boolean> {
 
 /**
  * The checks that matter before a show, each with a plain-language remedy. Everything
- * here is read-only and needs no special permission.
+ * here is read-only and needs no special permission. [Check.kind] is a stable identifier
+ * ("battery-saving") that the screen uses to attach a button, independent of the language.
  */
 fun runPreflight(context: Context, state: AppState, engine: PlayerEngine): List<Check> {
     val out = mutableListOf<Check>()
-    fun add(level: Level, text: String, detail: String = "") {
-        out += Check(level, text, detail)
+    fun add(level: Level, text: String, detail: String = "", kind: String = "") {
+        out += Check(level, text, detail, kind)
     }
 
     if (state.keyboards.isEmpty()) {
-        add(Level.BAD, "Pedal connected", "No keyboard is connected. Pair the pedal in the Android Bluetooth settings, with the pedal in mode Keyboard A or B.")
+        add(
+            Level.BAD, tr("Pedal connected", "Pedal verbunden"),
+            tr(
+                "No keyboard is connected. Pair the pedal in the Android Bluetooth settings, with the pedal in mode Keyboard A or B.",
+                "Es ist keine Tastatur verbunden. Das Pedal in den Android-Bluetooth-Einstellungen koppeln, mit dem Pedal im Modus Keyboard A oder B.",
+            ),
+        )
     } else {
-        add(Level.OK, "Pedal connected: ${state.keyboards.joinToString()}")
+        add(Level.OK, tr("Pedal connected: ${state.keyboards.joinToString()}", "Pedal verbunden: ${state.keyboards.joinToString()}"))
     }
     add(
         if (state.lastSignalAt > 0) Level.OK else Level.WARN,
-        "Pedal signal received",
-        if (state.lastSignalAt > 0) "" else "Press a pedal once and watch the status at the top.",
+        tr("Pedal signal received", "Pedal-Signal empfangen"),
+        if (state.lastSignalAt > 0) "" else tr("Press a pedal once and watch the status at the top.", "Ein Pedal einmal drücken und die Anzeige oben beobachten."),
     )
 
     val problems = engine.problems.size
     when {
-        engine.tracks.isEmpty() -> add(Level.BAD, "Tracks loaded", "No tracks yet. Use \"Add audio files\".")
-        problems > 0 -> add(Level.BAD, "Tracks: $problems of ${engine.tracks.size} missing or not playable", "Restore the backup copy or add the files again.")
-        else -> add(Level.OK, "Tracks loaded: ${engine.tracks.size}")
+        engine.tracks.isEmpty() -> add(
+            Level.BAD, tr("Tracks loaded", "Titel geladen"),
+            tr("No tracks yet. Use \"Add files\".", "Noch keine Titel. „Dateien hinzufügen“ benutzen."),
+        )
+        problems > 0 -> add(
+            Level.BAD,
+            tr("Tracks: $problems of ${engine.tracks.size} missing or not playable", "Titel: $problems von ${engine.tracks.size} fehlen oder sind nicht abspielbar"),
+            tr("Restore the backup copy or add the files again.", "Die Sicherung wiederherstellen oder die Dateien neu hinzufügen."),
+        )
+        else -> add(Level.OK, tr("Tracks loaded: ${engine.tracks.size}", "Titel geladen: ${engine.tracks.size}"))
     }
 
     val vol = state.volumePercent
+    val raise = tr("Raise the volume with the phone's volume keys.", "Die Lautstärke mit den Lautstärketasten des Handys erhöhen.")
     when {
-        vol == 0 -> add(Level.BAD, "Media volume is 0", "Raise the volume with the phone's volume keys.")
-        vol < 30 -> add(Level.WARN, "Media volume is low ($vol%)", "Raise the volume with the phone's volume keys.")
-        else -> add(Level.OK, "Media volume: $vol%")
+        vol == 0 -> add(Level.BAD, tr("Media volume is 0", "Medien-Lautstärke ist 0"), raise)
+        vol < 30 -> add(Level.WARN, tr("Media volume is low ($vol%)", "Medien-Lautstärke ist niedrig ($vol %)"), raise)
+        else -> add(Level.OK, tr("Media volume: $vol%", "Medien-Lautstärke: $vol %"))
     }
 
     val (battery, charging) = batteryInfo(context)
     when {
-        charging || battery >= 50 -> add(Level.OK, "Battery $battery%${if (charging) " (charging)" else ""}")
-        battery < 20 -> add(Level.BAD, "Battery $battery%", "Connect a charger.")
-        else -> add(Level.WARN, "Battery $battery%", "Connect a charger for a long show.")
+        charging || battery >= 50 -> add(Level.OK, tr("Battery $battery%${if (charging) " (charging)" else ""}", "Akku $battery %${if (charging) " (lädt)" else ""}"))
+        battery < 20 -> add(Level.BAD, tr("Battery $battery%", "Akku $battery %"), tr("Connect a charger.", "Ein Ladegerät anschließen."))
+        else -> add(Level.WARN, tr("Battery $battery%", "Akku $battery %"), tr("Connect a charger for a long show.", "Für eine lange Show ein Ladegerät anschließen."))
     }
 
     val pm = context.getSystemService(PowerManager::class.java)
     if (pm.isIgnoringBatteryOptimizations(context.packageName)) {
-        add(Level.OK, "Battery saving does not limit the player")
+        add(Level.OK, tr("Battery saving does not limit the player", "Der Energiesparmodus bremst den Player nicht"))
     } else {
-        add(Level.WARN, "Battery saving may stop the player", "Open the battery settings and set Pedal Player to \"Not optimized\" or \"Unrestricted\".")
+        add(
+            Level.WARN, tr("Battery saving may stop the player", "Der Energiesparmodus kann den Player stoppen"),
+            tr(
+                "Open the battery settings and set Pedal Player to \"Not optimized\" or \"Unrestricted\".",
+                "Die Akku-Einstellungen öffnen und Pedal Player auf „Nicht optimiert“ oder „Unbeschränkt“ stellen.",
+            ),
+            kind = "battery-saving",
+        )
     }
 
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) {
-        add(Level.WARN, "Notifications are off", "Allow notifications for Pedal Player; the player shows a quiet notification while it runs.")
+        add(
+            Level.WARN, tr("Notifications are off", "Benachrichtigungen sind aus"),
+            tr(
+                "Allow notifications for Pedal Player; the player shows a quiet notification while it runs.",
+                "Benachrichtigungen für Pedal Player erlauben; der Player zeigt beim Laufen eine stille Benachrichtigung.",
+            ),
+        )
     }
 
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
-        add(Level.WARN, "Do Not Disturb is off", "Switch on Do Not Disturb, so that no message sound plays over the music.")
+        add(
+            Level.WARN, tr("Do Not Disturb is off", "„Nicht stören“ ist aus"),
+            tr("Switch on Do Not Disturb, so that no message sound plays over the music.", "„Nicht stören“ einschalten, damit kein Nachrichtenton über die Musik läuft."),
+        )
     } else {
-        add(Level.OK, "Do Not Disturb is on")
+        add(Level.OK, tr("Do Not Disturb is on", "„Nicht stören“ ist an"))
     }
 
     val airplane = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
-    if (airplane) add(Level.OK, "Airplane mode is on")
-    else add(Level.WARN, "Airplane mode is off", "Calls and messages can interrupt. Switch airplane mode on, then switch Bluetooth on again.")
+    if (airplane) {
+        add(Level.OK, tr("Airplane mode is on", "Flugmodus ist an"))
+    } else {
+        add(
+            Level.WARN, tr("Airplane mode is off", "Flugmodus ist aus"),
+            tr(
+                "Calls and messages can interrupt. Switch airplane mode on, then switch Bluetooth on again.",
+                "Anrufe und Nachrichten können stören. Den Flugmodus einschalten, danach Bluetooth wieder einschalten.",
+            ),
+        )
+    }
 
     val freeMb = context.filesDir.usableSpace / (1024 * 1024)
-    if (freeMb < 200) add(Level.WARN, "Little free storage ($freeMb MB)", "Free some space on the phone.")
+    if (freeMb < 200) {
+        add(Level.WARN, tr("Little free storage ($freeMb MB)", "Wenig freier Speicher ($freeMb MB)"), tr("Free some space on the phone.", "Etwas Platz auf dem Handy schaffen."))
+    }
 
     return out
 }
