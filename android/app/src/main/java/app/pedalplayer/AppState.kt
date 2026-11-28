@@ -65,6 +65,14 @@ val DEFAULT_LAYER1: Map<String, String> = mapOf(
     "ENTER" to "fadeOut",
     "PAGE_DOWN+PAGE_UP" to "restart",
     "ENTER+SPACE" to "layerToggle",
+    // Pedal modes that send the letters A, B, C, D (one per footswitch, A on the left): same
+    // order as "Keyboard B".
+    "A" to "prev",
+    "B" to "next",
+    "C" to "playPause",
+    "D" to "fadeOut",
+    "A+B" to "restart",
+    "C+D" to "layerToggle",
     // Media keys, for pedals or headsets that send them.
     "MEDIA_PLAY_PAUSE" to "playPause",
     "MEDIA_NEXT" to "next",
@@ -77,7 +85,12 @@ val DEFAULT_LAYER2: Map<String, String> = mapOf(
     "DPAD_DOWN" to "stop",
     "SPACE" to "fadeIn",
     "ENTER" to "stop",
+    "C" to "fadeIn",
+    "D" to "stop",
 )
+
+/** Letter bindings added to the defaults in version 0.6.0; [AppState] adds them to a saved mapping once. */
+private val LETTER_KEYS = setOf("A", "B", "C", "D", "A+B", "C+D")
 
 data class Settings(
     val fadeSeconds: Float = 3f,
@@ -98,6 +111,8 @@ data class Settings(
     val crossfadeSeconds: Float = 3f,
     /** At the end of a track the next one starts by itself (with the crossfade if that is on). */
     val autoAdvance: Boolean = false,
+    /** Keep an automatic Bluetooth reconnect request open for the pedal (see [PedalLink]). */
+    val autoReconnect: Boolean = true,
 )
 
 /**
@@ -118,6 +133,22 @@ class AppState(context: Context) {
 
     init {
         Lang.mode = prefs.getString("lang", "auto") ?: "auto"
+        addLetterDefaults()
+    }
+
+    /**
+     * Version 0.6.0 added the letters A to D to the default mapping. A mapping saved by an older
+     * version gets them once, but only where the letter is still free; nothing learned is replaced.
+     */
+    private fun addLetterDefaults() {
+        if (prefs.getInt("defaultsRev", 1) >= 2) return
+        if (prefs.contains("bindings")) {
+            val added = LETTER_KEYS.filter { it !in layer1 }
+            saveMap(1, layer1 + added.associateWith { DEFAULT_LAYER1.getValue(it) })
+            val second = added.filter { it in DEFAULT_LAYER2 && it !in layer2 }
+            if (second.isNotEmpty()) saveMap(2, layer2 + second.associateWith { DEFAULT_LAYER2.getValue(it) })
+        }
+        prefs.edit().putInt("defaultsRev", 2).apply()
     }
 
     /** "auto", "de" or "en". */
@@ -143,6 +174,25 @@ class AppState(context: Context) {
 
     /** True after a keyboard disconnected in show mode, until one connects again. */
     var pedalLost by mutableStateOf(false)
+
+    /** Time (elapsedRealtime) at which the last keyboard disconnected, or 0 while one is connected. */
+    var pedalLostAt by mutableLongStateOf(0L)
+
+    /** Whether Bluetooth is switched on, kept current by [PedalLink]. */
+    var bluetoothOn by mutableStateOf(true)
+
+    /** Names of the pedals for which [PedalLink] holds an automatic reconnect request. */
+    var reconnectWatching by mutableStateOf<List<String>>(emptyList())
+
+    /** Names of every external keyboard the player has seen; [PedalLink] treats them as pedals. */
+    var knownPedals: Set<String> = prefs.getStringSet("knownPedals", emptySet())!!.toSet()
+        private set
+
+    fun rememberPedals(names: Collection<String>) {
+        if (knownPedals.containsAll(names)) return
+        knownPedals = knownPedals + names
+        prefs.edit().putStringSet("knownPedals", knownPedals).apply()
+    }
 
     /** Music volume in percent, refreshed by the engine's watchdog. */
     var volumePercent by mutableIntStateOf(100)
@@ -236,6 +286,7 @@ class AppState(context: Context) {
             .putBoolean("crossfadeEnabled", s.crossfadeEnabled)
             .putFloat("crossfadeSeconds", s.crossfadeSeconds)
             .putBoolean("autoAdvance", s.autoAdvance)
+            .putBoolean("autoReconnect", s.autoReconnect)
             .apply()
     }
 
@@ -252,6 +303,7 @@ class AppState(context: Context) {
             crossfadeEnabled = prefs.getBoolean("crossfadeEnabled", d.crossfadeEnabled),
             crossfadeSeconds = prefs.getFloat("crossfadeSeconds", d.crossfadeSeconds),
             autoAdvance = prefs.getBoolean("autoAdvance", d.autoAdvance),
+            autoReconnect = prefs.getBoolean("autoReconnect", d.autoReconnect),
         )
     }
 

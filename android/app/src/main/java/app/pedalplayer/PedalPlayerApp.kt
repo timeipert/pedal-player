@@ -24,6 +24,8 @@ class PedalPlayerApp : Application() {
         private set
     lateinit var input: PedalInput
         private set
+    lateinit var link: PedalLink
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -33,6 +35,8 @@ class PedalPlayerApp : Application() {
         engine = PlayerEngine(this, state)
         input = PedalInput(state) { action, source -> engine.run(action, source) }
         engine.loadSetlist()
+        link = PedalLink(this, state)
+        link.update()
         installCrashHandler()
 
         val prefs = getSharedPreferences("pedal_player", MODE_PRIVATE)

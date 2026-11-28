@@ -1,5 +1,6 @@
 package app.pedalplayer.ui
 
+import android.os.SystemClock
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -83,6 +84,8 @@ class ScreenActions(
     val backup: () -> Unit,
     val restore: () -> Unit,
     val batterySettings: () -> Unit,
+    val bluetoothPermission: () -> Unit,
+    val bluetoothSettings: () -> Unit,
     val quit: () -> Unit,
 )
 
@@ -240,7 +243,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
         Row(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusRow(state, tick, onToggleShow)
-                if (state.pedalLost) Banner(tr("PEDAL DISCONNECTED – use the buttons or reconnect the pedal", "PEDAL GETRENNT – die Buttons benutzen oder das Pedal neu verbinden"), StopRed)
+                PedalBanner(state, tick)
                 NowPanel(engine, state, tick, compact = true)
                 Queue(engine)
             }
@@ -249,7 +252,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
     } else {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusRow(state, tick, onToggleShow)
-            if (state.pedalLost) Banner(tr("PEDAL DISCONNECTED – use the buttons or reconnect the pedal", "PEDAL GETRENNT – die Buttons benutzen oder das Pedal neu verbinden"), StopRed)
+            PedalBanner(state, tick)
             NowPanel(engine, state, tick, compact = false)
             Pads(engine, state, Modifier.weight(1f).fillMaxWidth(), rowHeight = null)
             Queue(engine)
@@ -296,23 +299,18 @@ private fun SetupLayout(
         NowPanel(engine, state, tick, compact = false)
         Pads(engine, state, Modifier.fillMaxWidth(), rowHeight = 76.dp)
 
-        Section(tr("Pre-show check", "Vorab-Check"), startOpen = true) {
-            val checks = remember(tick / 10) { runPreflight(context, state, engine) }
-            for (c in checks) CheckRow(c)
-            if (checks.any { it.kind == "battery-saving" }) {
-                OutlinedButton(onClick = actions.batterySettings) { Text(tr("Open battery settings", "Akku-Einstellungen öffnen")) }
-            }
-            Text(
-                tr("Red entries can stop the show; yellow ones are worth a look. The check runs again when show mode starts.", "Rote Einträge können die Show stoppen, gelbe sind einen Blick wert. Der Check läuft beim Start des Show-Modus noch einmal."),
-                color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-            )
-        }
+        // The buttons and the track list come first: they matter during the performance. What is
+        // needed once per show (check) or only once ever (settings, mapping) follows, rarest last.
+        val checks = remember(tick / 10) { runPreflight(context, state, engine) }
+        val problemCount = checks.count { it.level == Level.BAD }
+        if (problemCount > 0) Banner(tr("Pre-show check: $problemCount problem(s), see below", "Vorab-Check: $problemCount Problem(e), siehe unten"), StopRed)
 
         Section(tr("Tracks", "Titel"), startOpen = true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = actions.importFiles) { Text(tr("Add files", "Dateien hinzufügen")) }
                 OutlinedButton(onClick = actions.importFolder) { Text(tr("Add folder", "Ordner hinzufügen")) }
             }
+            TrackList(engine, onDelete)
             Text(
                 tr(
                     "Files are copied into the player, so the originals can be deleted afterwards. " +
@@ -320,11 +318,30 @@ private fun SetupLayout(
                     "Die Dateien werden in den Player kopiert, die Originale können danach gelöscht werden. " +
                         "Eine Auswahl wird nach Dateinamen sortiert: die Dateien 01, 02, 03 … in Setlist-Reihenfolge benennen.",
                 ),
-                color = Dim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp),
+                color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
             )
-            TrackList(engine, onDelete)
         }
 
+        Section(tr("Pre-show check", "Vorab-Check"), startOpen = problemCount > 0) {
+            for (c in checks) CheckRow(c)
+            if (checks.any { it.kind == "battery-saving" }) {
+                OutlinedButton(onClick = actions.batterySettings) { Text(tr("Open battery settings", "Akku-Einstellungen öffnen")) }
+            }
+            if (checks.any { it.kind == "bluetooth-permission" }) {
+                OutlinedButton(onClick = actions.bluetoothPermission) { Text(tr("Allow \"Nearby devices\"", "„Geräte in der Nähe“ erlauben")) }
+            }
+            if (checks.any { it.kind == "bluetooth" }) {
+                OutlinedButton(onClick = actions.bluetoothSettings) { Text(tr("Open Bluetooth settings", "Bluetooth-Einstellungen öffnen")) }
+            }
+            Text(
+                tr("Red entries can stop the show; yellow ones are worth a look. The check runs again when show mode starts.", "Rote Einträge können die Show stoppen, gelbe sind einen Blick wert. Der Check läuft beim Start des Show-Modus noch einmal."),
+                color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+
+        Section(tr("Settings", "Einstellungen")) { SettingsSection(state) }
+
+        Section(tr("Pedal mapping and layers", "Pedal-Belegung und Ebenen")) { MappingSection(state, input) }
         Section(tr("Safety copy of the tracks", "Sicherungskopie der Titel")) {
             Text(
                 tr(
@@ -344,9 +361,6 @@ private fun SetupLayout(
         }
 
         Section(tr("Audio diagnostics (choppy sound)", "Audio-Diagnose (Ruckeln im Ton)")) { DiagnosticsSection(state, engine, tick) }
-        Section(tr("Pedal mapping and layers", "Pedal-Belegung und Ebenen")) { MappingSection(state, input) }
-        Section(tr("Settings", "Einstellungen")) { SettingsSection(state) }
-
         Section(tr("Pedal signal log (technical, English)", "Pedal-Signal-Protokoll (technisch, englisch)")) {
             Text(
                 tr(
@@ -449,6 +463,27 @@ private fun StatusRow(state: AppState, tick: Int, onToggleShow: () -> Unit) {
             ) { Text(tr("Start show mode", "Show-Modus starten")) }
         }
     }
+}
+
+/**
+ * Red banner in show mode while the pedal is missing or Bluetooth is off. It says how long the
+ * pedal has been gone and whether the player waits for it (see PedalLink).
+ */
+@Composable
+private fun PedalBanner(state: AppState, tick: Int) {
+    @Suppress("UNUSED_EXPRESSION") tick
+    if (!state.bluetoothOn) {
+        Banner(tr("BLUETOOTH IS OFF – the pedal cannot work. Use the buttons; switch Bluetooth on after the show mode.", "BLUETOOTH IST AUS – das Pedal kann nicht funktionieren. Die Buttons benutzen; Bluetooth nach dem Show-Modus einschalten."), StopRed)
+        return
+    }
+    if (!state.pedalLost) return
+    val gone = if (state.pedalLostAt > 0) (SystemClock.elapsedRealtime() - state.pedalLostAt) / 1000 else 0
+    val how = if (state.reconnectWatching.isNotEmpty()) {
+        tr("The player reconnects it as soon as it is back. If nothing happens: switch the pedal off and on.", "Der Player verbindet es, sobald es wieder erreichbar ist. Wenn nichts passiert: Pedal aus- und wieder einschalten.")
+    } else {
+        tr("Switch the pedal off and on.", "Pedal aus- und wieder einschalten.")
+    }
+    Banner(tr("PEDAL DISCONNECTED (${gone}s) – use the buttons. $how", "PEDAL GETRENNT ($gone s) – die Buttons benutzen. $how"), StopRed)
 }
 
 @Composable
@@ -646,10 +681,12 @@ private fun MappingSection(state: AppState, input: PedalInput) {
         tr(
             "Tap Learn, then press one pedal or two pedals at the same time. Layer 2 only overrides layer 1: " +
                 "an input without an entry in layer 2 does what it does in layer 1. The defaults follow the " +
-                "M-VAVE Chocolate modes \"Keyboard A\" (arrow keys) and \"Keyboard B\" (Page Up, Page Down, Space, Enter).",
+                "M-VAVE Chocolate modes \"Keyboard A\" (arrow keys) and \"Keyboard B\" (Page Up, Page Down, Space, Enter), " +
+                "and the letters A, B, C, D (same order as Keyboard B).",
             "Auf „Lernen“ tippen, dann ein Pedal oder zwei Pedale gleichzeitig drücken. Ebene 2 überschreibt nur Ebene 1: " +
                 "Eine Eingabe ohne Eintrag in Ebene 2 macht dasselbe wie in Ebene 1. Die Standardwerte folgen den " +
-                "M-VAVE-Chocolate-Modi „Keyboard A“ (Pfeiltasten) und „Keyboard B“ (Bild↑, Bild↓, Leertaste, Enter).",
+                "M-VAVE-Chocolate-Modi „Keyboard A“ (Pfeiltasten) und „Keyboard B“ (Bild↑, Bild↓, Leertaste, Enter) " +
+                "sowie den Buchstaben A, B, C, D (gleiche Reihenfolge wie Keyboard B).",
         ),
         color = Dim, fontSize = 14.sp,
     )
@@ -692,6 +729,7 @@ private fun MappingSection(state: AppState, input: PedalInput) {
 
 @Composable
 private fun SettingsSection(state: AppState) {
+    val context = LocalContext.current
     val s = state.settings
     // Language: "auto" follows the phone's language.
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -756,6 +794,19 @@ private fun SettingsSection(state: AppState) {
     Toggle(tr("After a track ends or fades out, select the next track", "Nach Ende oder Ausblenden den nächsten Titel auswählen"), s.cueNextAfterStop) {
         state.updateSettings(s.copy(cueNextAfterStop = it))
     }
+    Toggle(tr("Reconnect the pedal automatically after a Bluetooth dropout", "Pedal nach einem Bluetooth-Abbruch automatisch wieder verbinden"), s.autoReconnect) {
+        state.updateSettings(s.copy(autoReconnect = it))
+        (context.applicationContext as app.pedalplayer.PedalPlayerApp).link.update()
+    }
+    Text(
+        tr(
+            "The player keeps a Bluetooth reconnect request open for the paired pedal. It does not touch the audio. " +
+                "Watching: ${state.reconnectWatching.joinToString().ifEmpty { "–" }}",
+            "Der Player hält für das gekoppelte Pedal eine Bluetooth-Wiederverbindungsanfrage offen. Den Ton berührt das nicht. " +
+                "Beobachtet: ${state.reconnectWatching.joinToString().ifEmpty { "–" }}",
+        ),
+        color = Dim, fontSize = 13.sp,
+    )
 }
 
 @Composable

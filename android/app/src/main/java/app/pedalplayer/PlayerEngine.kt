@@ -56,7 +56,7 @@ data class NowInfo(
 /**
  * Plays the setlist. All methods must be called on the main thread.
  *
- * Two "decks" (ExoPlayer instances) exist, so a track that fades out can keep fading
+ * Three "decks" (ExoPlayer instances) exist, so a track that fades out can keep fading
  * while the next one already starts. Fades change the player volume in small steps
  * along an equal-power curve.
  *
@@ -157,7 +157,11 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
         }
     }
 
-    private val decks: List<Deck> = List(2) { Deck(buildPlayer()) }
+    /**
+     * Three decks: the playing track, one that fades out, and one more, so that pressing Next twice
+     * during a crossfade never has to cut a track that is still audible (an audible click).
+     */
+    private val decks: List<Deck> = List(3) { Deck(buildPlayer()) }
 
     private fun buildPlayer(): ExoPlayer =
         ExoPlayer.Builder(context, renderersFactory)
@@ -261,8 +265,12 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     private fun startTrack(track: Track, fromStart: Boolean, fadeInOverride: Float? = null, crossfadeSeconds: Float? = null) {
         var d = deckWith(track.id)
         if (d == null) {
-            // Both decks busy (a crossfade is running): reuse the one that is already fading out.
-            d = decks.firstOrNull { !it.active } ?: decks.firstOrNull { it.fading } ?: decks[0]
+            // Prefer an idle deck that holds no other selected track; if all decks are busy (several
+            // crossfades at once), reuse the quietest one that is fading out.
+            d = decks.firstOrNull { !it.active && it.trackId != currentTrack()?.id }
+                ?: decks.firstOrNull { !it.active }
+                ?: decks.filter { it.fading }.minByOrNull { it.player.volume }
+                ?: decks.minBy { it.player.volume }
             load(d, track)
         }
         for (o in decks) if (o !== d && o.active && !o.fading) silence(o, crossfadeSeconds ?: 0.03f, reset = true)
@@ -729,15 +737,19 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
             if (c.moveToFirst()) c.getString(0) else null
         }
 
-    private fun readDuration(file: File): Long = try {
-        MediaMetadataRetriever().run {
-            setDataSource(file.path)
-            val ms = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            release()
-            ms
+    private fun readDuration(file: File): Long {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(file.path)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (e: Exception) {
+            0L
+        } finally {
+            try {
+                r.release() // also after a failure, so no native decoder stays open
+            } catch (_: Exception) {
+            }
         }
-    } catch (e: Exception) {
-        0L
     }
 
     // ---------- Watchdog ----------

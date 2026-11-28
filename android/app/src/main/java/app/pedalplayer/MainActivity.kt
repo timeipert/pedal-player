@@ -61,11 +61,12 @@ class MainActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         startForegroundService(Intent(this, PlaybackService::class.java))
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
+        // Notifications (the quiet "running" notice) and "Nearby devices" (pedal reconnect, see PedalLink).
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), 1)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -99,6 +100,8 @@ class MainActivity : ComponentActivity() {
                     backup = { createBackup.launch("PedalPlayer-backup.zip") },
                     restore = { pickBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                     batterySettings = { openBatterySettings() },
+                    bluetoothPermission = { requestBluetoothPermission() },
+                    bluetoothSettings = { openBluetoothSettings() },
                     quit = ::quit,
                 ),
             )
@@ -107,6 +110,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Also after a return from the app settings, where "Nearby devices" may have been allowed.
+        app.link.update()
         // After a restart (also after a crash) the player comes back in show mode if it was in show mode.
         if (!showRestored) {
             showRestored = true
@@ -119,6 +124,36 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (e: Exception) {
             app.state.showError(tr("The battery settings could not be opened: ${e.message}", "Die Akku-Einstellungen konnten nicht geöffnet werden: ${e.message}"), e)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        app.link.update() // starts the reconnect request once "Nearby devices" is allowed
+    }
+
+    /** Asks again for "Nearby devices" (button in the pre-show check). */
+    private fun requestBluetoothPermission() {
+        if (Build.VERSION.SDK_INT < 31) return
+        if (shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT) ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 2)
+        } else {
+            // Android asks at most twice; after that the permission is only reachable in the app settings.
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+            } catch (e: Exception) {
+                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 2)
+            }
+        }
+    }
+
+    private fun openBluetoothSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        } catch (e: Exception) {
+            app.state.showError(tr("The Bluetooth settings could not be opened: ${e.message}", "Die Bluetooth-Einstellungen konnten nicht geöffnet werden: ${e.message}"), e)
         }
     }
 
@@ -137,13 +172,24 @@ class MainActivity : ComponentActivity() {
             .map { it.name }
             .distinct()
         val state = app.state
+        if (names == state.keyboards) return
         if (names.isEmpty() && state.keyboards.isNotEmpty()) {
             state.log("pedal disconnected: ${state.keyboards.joinToString()}")
+            state.pedalLostAt = android.os.SystemClock.elapsedRealtime()
             if (state.showMode) state.pedalLost = true
         }
-        if (names.isNotEmpty() && state.keyboards.isEmpty()) state.log("pedal connected: ${names.joinToString()}")
+        if (names.isNotEmpty() && state.keyboards.isEmpty()) {
+            state.log("pedal connected: ${names.joinToString()}")
+            if (state.pedalLostAt > 0) {
+                val gone = (android.os.SystemClock.elapsedRealtime() - state.pedalLostAt) / 1000
+                state.flash(tr("Pedal connected again (after $gone s)", "Pedal wieder verbunden (nach $gone s)"))
+            }
+            state.pedalLostAt = 0L
+        }
         if (names.isNotEmpty()) state.pedalLost = false
         state.keyboards = names
+        state.rememberPedals(names)
+        app.link.update()
     }
 
     private fun setShowMode(on: Boolean) {

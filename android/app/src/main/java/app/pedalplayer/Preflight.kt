@@ -48,6 +48,29 @@ fun runPreflight(context: Context, state: AppState, engine: PlayerEngine): List<
     } else {
         add(Level.OK, tr("Pedal connected: ${state.keyboards.joinToString()}", "Pedal verbunden: ${state.keyboards.joinToString()}"))
     }
+    if (!state.bluetoothOn) {
+        add(
+            Level.BAD, tr("Bluetooth is off", "Bluetooth ist aus"),
+            tr("Switch Bluetooth on, then wait until the pedal is connected.", "Bluetooth einschalten und warten, bis das Pedal verbunden ist."),
+            kind = "bluetooth",
+        )
+    }
+    when {
+        !state.settings.autoReconnect -> add(
+            Level.WARN, tr("Automatic pedal reconnect is off", "Automatisches Wiederverbinden des Pedals ist aus"),
+            tr("Switch it on in the settings.", "In den Einstellungen einschalten."),
+        )
+        !linkPermitted(context) -> add(
+            Level.WARN, tr("Automatic pedal reconnect needs \"Nearby devices\"", "Automatisches Wiederverbinden braucht „Geräte in der Nähe“"),
+            tr("Allow it, so the player can reconnect the pedal after a Bluetooth dropout.", "Erlauben, damit der Player das Pedal nach einem Bluetooth-Abbruch wieder verbinden kann."),
+            kind = "bluetooth-permission",
+        )
+        state.reconnectWatching.isNotEmpty() -> add(Level.OK, tr("Automatic pedal reconnect: ${state.reconnectWatching.joinToString()}", "Automatisches Wiederverbinden: ${state.reconnectWatching.joinToString()}"))
+        state.keyboards.isNotEmpty() -> add(
+            Level.WARN, tr("Automatic pedal reconnect not active", "Automatisches Wiederverbinden nicht aktiv"),
+            tr("The pedal was not found among the paired Bluetooth LE devices; after a dropout, switch it off and on.", "Das Pedal ist nicht unter den gekoppelten Bluetooth-LE-Geräten; nach einem Abbruch das Pedal aus- und wieder einschalten."),
+        )
+    }
     add(
         if (state.lastSignalAt > 0) Level.OK else Level.WARN,
         tr("Pedal signal received", "Pedal-Signal empfangen"),
@@ -139,6 +162,9 @@ fun runPreflight(context: Context, state: AppState, engine: PlayerEngine): List<
 
     return out
 }
+
+private fun linkPermitted(context: Context) =
+    Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
 /** The audio outputs that are available right now, in words ("Phone speaker, Bluetooth (A2DP)"), or "–". */
 fun outputDevicesText(context: Context): String {

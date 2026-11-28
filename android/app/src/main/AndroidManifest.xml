@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keeps the CPU awake during playback. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Lets the player keep an automatic reconnect request open for the paired pedal (PedalLink).
+         Android 12 and later ask for it as "Nearby devices"; older versions grant BLUETOOTH at install. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 
     <application
         android:name=".PedalPlayerApp"

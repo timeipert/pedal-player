@@ -79,6 +79,13 @@ const DEFAULT_LAYER1 = {
   Enter: 'fadeOut',
   'PageDown+PageUp': 'restart',
   'Enter+Space': 'layerToggle',
+  // Pedal modes that send the letters A, B, C, D (one per footswitch, A on the left): same order as "Keyboard B".
+  KeyA: 'prev',
+  KeyB: 'next',
+  KeyC: 'playPause',
+  KeyD: 'fadeOut',
+  'KeyA+KeyB': 'restart',
+  'KeyC+KeyD': 'layerToggle',
 };
 // Layer 2 lists only what differs; every other input keeps its layer 1 action.
 const DEFAULT_LAYER2 = {
@@ -86,7 +93,11 @@ const DEFAULT_LAYER2 = {
   ArrowDown: 'stop',
   Space: 'fadeIn',
   Enter: 'stop',
+  KeyC: 'fadeIn',
+  KeyD: 'stop',
 };
+// Letter bindings added to the defaults in version 0.6.0 (see addLetterDefaults).
+const LETTER_KEYS = ['KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyA+KeyB', 'KeyC+KeyD'];
 
 const DEFAULT_SETTINGS = {
   fadeSeconds: 3,
@@ -124,6 +135,22 @@ const prefs = {
 let layer1 = prefs.load('pp.bindings', { ...DEFAULT_LAYER1 });
 let layer2 = prefs.load('pp.bindings2', { ...DEFAULT_LAYER2 });
 let settings = { ...DEFAULT_SETTINGS, ...prefs.load('pp.settings', {}) };
+
+/**
+ * Version 0.6.0 added the letters A to D to the default mapping. A mapping saved by an older
+ * version gets them once, only where the letter is still free; nothing learned is replaced.
+ */
+(function addLetterDefaults() {
+  if (prefs.load('pp.defaultsRev', 1) >= 2) return;
+  if (localStorage.getItem('pp.bindings') !== null) {
+    const added = LETTER_KEYS.filter((k) => !(k in layer1));
+    for (const k of added) layer1[k] = DEFAULT_LAYER1[k];
+    for (const k of added) if (k in DEFAULT_LAYER2 && !(k in layer2)) layer2[k] = DEFAULT_LAYER2[k];
+    prefs.save('pp.bindings', layer1);
+    prefs.save('pp.bindings2', layer2);
+  }
+  prefs.save('pp.defaultsRev', 2);
+})();
 
 // IndexedDB keeps the audio files on the device, so a page reload or a restart
 // of the browser does not lose the setlist.
@@ -607,7 +634,12 @@ function resolvePending() {
 }
 
 function onKeyDown(e) {
-  if (isEditable(e.target) && !learning) return; // typing into a setting
+  // Typing into a setting (setup only). In show mode a field that still has the focus must never
+  // take a pedal key: an arrow key would change a setting instead of the track.
+  if (isEditable(e.target) && !learning) {
+    if (!document.body.classList.contains('show')) return;
+    e.target.blur();
+  }
   const k = keyId(e);
   lastSignal = Date.now();
   logKey(`down <b>${escapeHtml(k)}</b>${e.repeat ? ' (auto-repeat)' : ''}`);
@@ -664,7 +696,7 @@ window.addEventListener(
 window.addEventListener(
   'keyup',
   (e) => {
-    if (isEditable(e.target)) return;
+    if (isEditable(e.target) && !document.body.classList.contains('show')) return;
     if (knownKeys.has(keyId(e)) || document.body.classList.contains('show')) e.preventDefault();
   },
   true
