@@ -79,6 +79,13 @@ fun runPreflight(context: Context, state: AppState, engine: PlayerEngine): List<
 
     val problems = engine.problems.size
     when {
+        state.settings.remoteMode -> add(
+            Level.OK, tr("Remote mode: the pedal controls the other music app", "Fernbedienungs-Modus: das Pedal steuert die andere Musik-App"),
+            tr(
+                "Start the playlist in that app once before the show. For a show without network, switch on the download of the playlist there.",
+                "Die Playlist vor dem Auftritt in dieser App einmal starten. Für einen Auftritt ohne Netz dort das Herunterladen der Playlist einschalten.",
+            ),
+        )
         engine.tracks.isEmpty() -> add(
             Level.BAD, tr("Tracks loaded", "Titel geladen"),
             tr("No tracks yet. Use \"Add files\".", "Noch keine Titel. „Dateien hinzufügen“ benutzen."),

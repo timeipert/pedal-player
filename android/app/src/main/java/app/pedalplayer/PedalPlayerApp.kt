@@ -35,6 +35,7 @@ class PedalPlayerApp : Application() {
         engine = PlayerEngine(this, state)
         input = PedalInput(state) { action, source -> engine.run(action, source) }
         engine.loadSetlist()
+        engine.remote.restoreIfPending() // a fade that a crash cut short must not leave the phone quiet
         link = PedalLink(this, state)
         link.update()
         installCrashHandler()

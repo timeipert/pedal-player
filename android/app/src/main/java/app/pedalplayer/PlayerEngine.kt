@@ -51,6 +51,7 @@ data class NowInfo(
     val positionMs: Long,
     val durationMs: Long,
     val nextLabel: String,
+    val remote: Boolean = false, // remote mode: the music plays in another app, so no times
 )
 
 /**
@@ -71,6 +72,9 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     private val io = Executors.newSingleThreadExecutor()
     private val tracksDir = File(context.filesDir, "tracks").apply { mkdirs() }
     private val setlistFile = File(context.filesDir, "setlist.json")
+
+    /** Remote mode (music from another app such as Spotify): see [RemoteMedia]. */
+    val remote = RemoteMedia(context, state)
 
     val tracks = mutableStateListOf<Track>()
     var current by mutableIntStateOf(0)
@@ -381,7 +385,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     /** Run an action and report it on screen and in the log. */
     fun run(action: Action, source: String) {
         val note = try {
-            when (action) {
+            if (state.settings.remoteMode) remote.run(action) else when (action) {
                 Action.PLAY -> play()
                 Action.FADE_IN -> fadeIn()
                 Action.PLAY_PAUSE -> playPause()
@@ -488,6 +492,14 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     fun now(): NowInfo {
+        if (state.settings.remoteMode) {
+            val st = when {
+                remote.fading -> "FADING OUT"
+                remote.playing() -> "PLAYING"
+                else -> "PAUSED"
+            }
+            return NowInfo(st, tr("Music plays in the other app (e.g. Spotify)", "Die Musik läuft in der anderen App (z. B. Spotify)"), 0, 0, "", remote = true)
+        }
         val d = activeDeck() ?: fadingDeck() ?: currentTrack()?.let { deckWith(it.id) }
         val track = tracks.firstOrNull { it.id == d?.trackId } ?: currentTrack()
         val pos = d?.player?.currentPosition ?: 0L
@@ -803,6 +815,8 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     }
 
     init {
+        // Switching to remote mode silences the own player; switching back selects the track again.
+        state.onRemoteModeChanged = { on -> if (on) stopAll() else preload() }
         main.postDelayed(watchdog, 1000)
         main.postDelayed(advanceWatcher, 100)
     }

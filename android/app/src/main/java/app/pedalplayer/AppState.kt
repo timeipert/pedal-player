@@ -113,6 +113,8 @@ data class Settings(
     val autoAdvance: Boolean = false,
     /** Keep an automatic Bluetooth reconnect request open for the pedal (see [PedalLink]). */
     val autoReconnect: Boolean = true,
+    /** The music is played by another app (for example Spotify); the pedal only sends media keys (see [RemoteMedia]). */
+    val remoteMode: Boolean = false,
 )
 
 /**
@@ -273,7 +275,11 @@ class AppState(context: Context) {
 
     // --- Settings ---
 
+    /** Called when the remote-mode switch changes: the own player must be silent in remote mode. */
+    var onRemoteModeChanged: (Boolean) -> Unit = {}
+
     fun updateSettings(s: Settings) {
+        if (s.remoteMode != settings.remoteMode) onRemoteModeChanged(s.remoteMode)
         settings = s
         prefs.edit()
             .putFloat("fadeSeconds", s.fadeSeconds)
@@ -287,6 +293,7 @@ class AppState(context: Context) {
             .putFloat("crossfadeSeconds", s.crossfadeSeconds)
             .putBoolean("autoAdvance", s.autoAdvance)
             .putBoolean("autoReconnect", s.autoReconnect)
+            .putBoolean("remoteMode", s.remoteMode)
             .apply()
     }
 
@@ -304,6 +311,7 @@ class AppState(context: Context) {
             crossfadeSeconds = prefs.getFloat("crossfadeSeconds", d.crossfadeSeconds),
             autoAdvance = prefs.getBoolean("autoAdvance", d.autoAdvance),
             autoReconnect = prefs.getBoolean("autoReconnect", d.autoReconnect),
+            remoteMode = prefs.getBoolean("remoteMode", d.remoteMode),
         )
     }
 
@@ -335,6 +343,10 @@ class AppState(context: Context) {
     }
 
     // --- Remembered between runs ---
+
+    /** Volume index to put back after a remote-mode fade, or -1. Stored so that a crash during a fade cannot leave the phone quiet. */
+    fun pendingVolume(): Int = prefs.getInt("pendingVolume", -1)
+    fun savePendingVolume(v: Int) = prefs.edit().putInt("pendingVolume", v).commit()
 
     /** The selected track, so the player comes back to it after a restart or a crash. */
     fun savedCurrentId(): String? = prefs.getString("currentId", null)

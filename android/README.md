@@ -3,7 +3,7 @@
 Native Android version of the Pedal Player: a minimal setlist player for live performance, operated with a Bluetooth foot pedal that acts as a keyboard (for example the M-VAVE Chocolate in its keyboard modes). It has the same controls and behaviour as the web app in [`../web/`](../web/); the overview, the terms, the quick guide, the failure scenarios and the show checklist are in the [main README](../README.md).
 
 - **Who it is for:** developers who build or change the app. Users read the main README.
-- **State 2026-11-28:** version 0.6.1 (versionCode 8), minSdk 29 (Android 10), targetSdk 35. Tested in the Android emulator; not tested on a real phone with a real pedal.
+- **State 2026-11-28:** version 0.7.0 (versionCode 9), minSdk 29 (Android 10), targetSdk 35. Tested in the Android emulator; not tested on a real phone with a real pedal.
 - **Download:** the signed APK is attached to the [latest release](https://github.com/timeipert/pedal-player/releases/latest).
 - **Authoritative files:** the Kotlin sources in [`app/src/main/java/app/pedalplayer/`](app/src/main/java/app/pedalplayer/) and this README.
 
@@ -110,6 +110,10 @@ Note on the long press: the leave gesture uses the standard long-press detection
 `PedalLink.kt` holds one `connectGatt(autoConnect = true)` request per paired Bluetooth LE device whose name is a known pedal (seen once as an external keyboard, or containing "chocolate", "m-vave", "footctrl"), renews it after every loss, and closes it when Bluetooth goes off. It needs `BLUETOOTH_CONNECT` (asked at start, again by a button in the pre-show check). It never reads or writes on the pedal and does not touch the audio path. Setting: "Reconnect the pedal automatically" (default on). Not tested with a real pedal.
 
 Other 0.6.0 changes: letters A, B, C, D in the default mapping (with a one-time migration), three decks instead of two so that pressing Next twice during a crossfade never cuts an audible track, the metadata retriever is released after a failed read, setup screen ordered by importance (status, buttons, tracks, pre-show check, settings, mapping, backup, diagnostics, log, quit).
+
+## Remote mode (0.7.0)
+
+`RemoteMedia.kt`: with the setting "Music comes from another app" every action is turned into a media key event (`AudioManager.dispatchMediaKeyEvent`): play, pause, next, previous. Fade out ramps the music-stream volume down in whole steps (quarter cosine), sends pause, waits 600 ms and restores the volume; fade in sets 0, sends play and ramps up. The volume to restore is stored (`pendingVolume`) before every fade and restored at app start (`restoreIfPending`). A second Fade out press during a fade stops at once. The screen shows only the state (playing / paused / fading out); the track list, times and queue are hidden. Not covered: crossfade, reading the other app's title, errors inside the other app.
 
 ## Track list layout (0.6.1)
 

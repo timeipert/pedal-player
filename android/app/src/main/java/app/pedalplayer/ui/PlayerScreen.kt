@@ -247,7 +247,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
                 StatusRow(state, tick, onToggleShow)
                 PedalBanner(state, tick)
                 NowPanel(engine, state, tick, compact = true)
-                Queue(engine)
+                if (!state.settings.remoteMode) Queue(engine)
             }
             Pads(engine, state, Modifier.weight(1f).fillMaxHeight(), rowHeight = null)
         }
@@ -257,7 +257,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
             PedalBanner(state, tick)
             NowPanel(engine, state, tick, compact = false)
             Pads(engine, state, Modifier.weight(1f).fillMaxWidth(), rowHeight = null)
-            Queue(engine)
+            if (!state.settings.remoteMode) Queue(engine)
         }
     }
 }
@@ -307,7 +307,22 @@ private fun SetupLayout(
         val problemCount = checks.count { it.level == Level.BAD }
         if (problemCount > 0) Banner(tr("Pre-show check: $problemCount problem(s), see below", "Vorab-Check: $problemCount Problem(e), siehe unten"), StopRed)
 
-        Section(tr("Tracks", "Titel"), startOpen = true) {
+        if (state.settings.remoteMode) {
+            Section(tr("Music from another app", "Musik aus einer anderen App"), startOpen = true) {
+                Text(
+                    tr(
+                        "Choose the playlist in the other app (for example Spotify) and start it there once. The pedal and the buttons then control that app. " +
+                            "For a show, switch on the download of the playlist in that app, so that it plays without network.",
+                        "Die Playlist in der anderen App (zum Beispiel Spotify) auswählen und dort einmal starten. Das Pedal und die Buttons steuern dann diese App. " +
+                            "Für einen Auftritt in dieser App das Herunterladen der Playlist einschalten, dann läuft sie ohne Netz.",
+                    ),
+                    color = Dim, fontSize = 15.sp,
+                )
+                OutlinedButton(onClick = { state.updateSettings(state.settings.copy(remoteMode = false)) }, modifier = Modifier.padding(top = 8.dp)) {
+                    Text(tr("Use the own tracks again", "Wieder die eigenen Titel benutzen"))
+                }
+            }
+        } else Section(tr("Tracks", "Titel"), startOpen = true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = actions.importFiles) { Text(tr("Add files", "Dateien hinzufügen")) }
                 OutlinedButton(onClick = actions.importFolder) { Text(tr("Add folder", "Ordner hinzufügen")) }
@@ -539,19 +554,19 @@ private fun NowPanel(engine: PlayerEngine, state: AppState, tick: Int, compact: 
             now.title, Modifier.padding(top = 8.dp),
             fontSize = if (compact) 28.sp else 34.sp, fontWeight = FontWeight.Bold, lineHeight = if (compact) 31.sp else 38.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        if (!now.remote) Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text(fmt(now.positionMs), fontSize = 30.sp, fontFamily = FontFamily.Monospace)
             Spacer(Modifier.weight(1f))
             Text("-" + fmt(now.durationMs - now.positionMs), fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
-        LinearProgressIndicator(
+        if (!now.remote) LinearProgressIndicator(
             progress = { if (now.durationMs > 0) (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f) else 0f },
             modifier = Modifier.fillMaxWidth().height(10.dp).padding(vertical = 2.dp),
             color = if (now.state == "STOPPED") PlayGreen else color,
             trackColor = Line,
         )
-        Text(now.nextLabel, Modifier.padding(top = 4.dp), color = Dim, fontSize = 17.sp, maxLines = 1)
-        if (engine.tracks.isNotEmpty()) Text(tr("Track ${engine.current + 1} of ${engine.tracks.size}", "Titel ${engine.current + 1} von ${engine.tracks.size}"), color = Dim, fontSize = 13.sp)
+        if (!now.remote) Text(now.nextLabel, Modifier.padding(top = 4.dp), color = Dim, fontSize = 17.sp, maxLines = 1)
+        if (!now.remote && engine.tracks.isNotEmpty()) Text(tr("Track ${engine.current + 1} of ${engine.tracks.size}", "Titel ${engine.current + 1} von ${engine.tracks.size}"), color = Dim, fontSize = 13.sp)
     }
 }
 
@@ -740,6 +755,16 @@ private fun MappingSection(state: AppState, input: PedalInput) {
 private fun SettingsSection(state: AppState) {
     val context = LocalContext.current
     val s = state.settings
+    Toggle(tr("Music comes from another app (for example Spotify)", "Musik kommt aus einer anderen App (zum Beispiel Spotify)"), s.remoteMode) {
+        state.updateSettings(s.copy(remoteMode = it))
+    }
+    Text(
+        tr(
+            "The pedal then sends media keys to that app. Fade out and fade in change the phone volume in steps. No crossfade.",
+            "Das Pedal schickt dann Medientasten an diese App. Ausblenden und Einblenden ändern die Handy-Lautstärke in Stufen. Kein Überblenden.",
+        ),
+        color = Dim, fontSize = 13.sp,
+    )
     // Language: "auto" follows the phone's language.
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(tr("Language", "Sprache"), Modifier.weight(1f))
