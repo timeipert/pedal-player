@@ -98,6 +98,23 @@ fun runPreflight(context: Context, state: AppState, engine: PlayerEngine): List<
         else -> add(Level.OK, tr("Tracks loaded: ${engine.tracks.size}", "Titel geladen: ${engine.tracks.size}"))
     }
 
+    if (state.settings.remoteMode) {
+        if (engine.remote.musicAppInstalled()) {
+            add(Level.OK, tr("Spotify is installed", "Spotify ist installiert"))
+        } else {
+            add(
+                Level.WARN, tr("Spotify is not installed", "Spotify ist nicht installiert"),
+                tr("Install Spotify, or start another music app that reacts to media keys.", "Spotify installieren, oder eine andere Musik-App starten, die auf Medientasten reagiert."),
+            )
+        }
+        if (engine.remote.volumeFixed()) {
+            add(
+                Level.WARN, tr("Phone volume is fixed", "Handy-Lautstärke ist fest"),
+                tr("Fade out will only pause, because the volume cannot be changed.", "Ausblenden pausiert nur, weil die Lautstärke nicht geändert werden kann."),
+            )
+        }
+    }
+
     val vol = state.volumePercent
     val raise = tr("Raise the volume with the phone's volume keys.", "Die Lautstärke mit den Lautstärketasten des Handys erhöhen.")
     when {

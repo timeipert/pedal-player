@@ -123,6 +123,10 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                         val pos = player.currentPosition
                         val wasPlaying = player.playWhenReady
                         state.log("retrying \"$name\" after ${error.errorCodeName}")
+                        // A fade that was running is cancelled: without this the retry could resume at volume 0.
+                        token++
+                        fading = false
+                        player.volume = 1f
                         player.prepare()
                         player.seekTo(pos)
                         player.playWhenReady = wasPlaying
@@ -494,11 +498,11 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
     fun now(): NowInfo {
         if (state.settings.remoteMode) {
             val st = when {
-                remote.fading -> "FADING OUT"
+                remote.fadingOut -> "FADING OUT"
                 remote.playing() -> "PLAYING"
                 else -> "PAUSED"
             }
-            return NowInfo(st, tr("Music plays in the other app (e.g. Spotify)", "Die Musik läuft in der anderen App (z. B. Spotify)"), 0, 0, "", remote = true)
+            return NowInfo(st, tr("Spotify / music app", "Spotify / Musik-App"), 0, 0, "", remote = true)
         }
         val d = activeDeck() ?: fadingDeck() ?: currentTrack()?.let { deckWith(it.id) }
         val track = tracks.firstOrNull { it.id == d?.trackId } ?: currentTrack()
@@ -811,6 +815,7 @@ class PlayerEngine(private val context: Context, private val state: AppState) {
                 state.showError(tr("Audio stalled: \"$name\"", "Ton hängt: „$name“"))
             }
         }
+        remote.tick()
         if (++watchdogRuns % 10 == 0) checkFiles()
     }
 

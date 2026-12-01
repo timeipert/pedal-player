@@ -3,7 +3,7 @@
 Native Android version of the Pedal Player: a minimal setlist player for live performance, operated with a Bluetooth foot pedal that acts as a keyboard (for example the M-VAVE Chocolate in its keyboard modes). It has the same controls and behaviour as the web app in [`../web/`](../web/); the overview, the terms, the quick guide, the failure scenarios and the show checklist are in the [main README](../README.md).
 
 - **Who it is for:** developers who build or change the app. Users read the main README.
-- **State 2026-11-28:** version 0.7.0 (versionCode 9), minSdk 29 (Android 10), targetSdk 35. Tested in the Android emulator; not tested on a real phone with a real pedal.
+- **State 2026-11-28:** version 0.8.0 (versionCode 10), minSdk 29 (Android 10), targetSdk 35. Tested in the Android emulator; not tested on a real phone with a real pedal.
 - **Download:** the signed APK is attached to the [latest release](https://github.com/timeipert/pedal-player/releases/latest).
 - **Authoritative files:** the Kotlin sources in [`app/src/main/java/app/pedalplayer/`](app/src/main/java/app/pedalplayer/) and this README.
 
@@ -111,7 +111,11 @@ Note on the long press: the leave gesture uses the standard long-press detection
 
 Other 0.6.0 changes: letters A, B, C, D in the default mapping (with a one-time migration), three decks instead of two so that pressing Next twice during a crossfade never cuts an audible track, the metadata retriever is released after a failed read, setup screen ordered by importance (status, buttons, tracks, pre-show check, settings, mapping, backup, diagnostics, log, quit).
 
-## Remote mode (0.7.0)
+## Remote mode (0.7.0, default since 0.8.0)
+
+Since 0.8.0 `Settings.remoteMode` defaults to true; the setup screen has a "Music source" section with the two choices (Spotify / other app, own audio files); the track list, backup and diagnostics sections show only in own-file mode; the screen has an "Open Spotify" button, a "Test volume control" button, an orange banner for `AppState.remoteWarning`, and the pre-show check lists Spotify installed (needs `<queries>` in the manifest) and fixed volume. Safety logic (see the comment of `RemoteMedia`): read-back of every volume step with fallback to a plain pause, checked pause with up to three tries (volume stays at 0 if the music keeps playing), start check after 2.5 s, stored volume restored at start, resume and next key press, assumed state for 1.5 s after an own key.
+
+Details of the first version (0.7.0):
 
 `RemoteMedia.kt`: with the setting "Music comes from another app" every action is turned into a media key event (`AudioManager.dispatchMediaKeyEvent`): play, pause, next, previous. Fade out ramps the music-stream volume down in whole steps (quarter cosine), sends pause, waits 600 ms and restores the volume; fade in sets 0, sends play and ramps up. The volume to restore is stored (`pendingVolume`) before every fade and restored at app start (`restoreIfPending`). A second Fade out press during a fade stops at once. The screen shows only the state (playing / paused / fading out); the track list, times and queue are hidden. Not covered: crossfade, reading the other app's title, errors inside the other app.
 

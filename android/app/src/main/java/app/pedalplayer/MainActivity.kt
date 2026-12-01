@@ -101,6 +101,11 @@ class MainActivity : ComponentActivity() {
                     restore = { pickBackup.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                     batterySettings = { openBatterySettings() },
                     bluetoothPermission = { requestBluetoothPermission() },
+                    openMusicApp = {
+                        if (!app.engine.remote.openMusicApp()) {
+                            Toast.makeText(this, tr("Spotify is not installed.", "Spotify ist nicht installiert."), Toast.LENGTH_LONG).show()
+                        }
+                    },
                     bluetoothSettings = { openBluetoothSettings() },
                     quit = ::quit,
                 ),
@@ -112,6 +117,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Also after a return from the app settings, where "Nearby devices" may have been allowed.
         app.link.update()
+        app.engine.remote.restoreIfPending() // a volume left low by an interrupted fade
         // After a restart (also after a crash) the player comes back in show mode if it was in show mode.
         if (!showRestored) {
             showRestored = true
@@ -165,10 +171,17 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         app.input.handle(event) || super.dispatchKeyEvent(event)
 
+    /**
+     * InputDevice.isExternal() exists from Android 14 (API 34). On older versions a keyboard counts as
+     * external when it is not one of the built-in devices of the phone (those have no vendor id).
+     */
+    private fun isExternalDevice(d: InputDevice): Boolean =
+        if (Build.VERSION.SDK_INT >= 34) d.isExternal else d.vendorId != 0 || d.name.contains("bluetooth", ignoreCase = true)
+
     private fun refreshKeyboards() {
         val names = inputManager.inputDeviceIds.toList()
             .mapNotNull { InputDevice.getDevice(it) }
-            .filter { !it.isVirtual && it.isExternal && it.supportsSource(InputDevice.SOURCE_KEYBOARD) }
+            .filter { !it.isVirtual && isExternalDevice(it) && it.supportsSource(InputDevice.SOURCE_KEYBOARD) }
             .map { it.name }
             .distinct()
         val state = app.state

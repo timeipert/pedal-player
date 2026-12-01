@@ -88,6 +88,7 @@ class ScreenActions(
     val batterySettings: () -> Unit,
     val bluetoothPermission: () -> Unit,
     val bluetoothSettings: () -> Unit,
+    val openMusicApp: () -> Unit,
     val quit: () -> Unit,
 )
 
@@ -246,6 +247,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
             Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusRow(state, tick, onToggleShow)
                 PedalBanner(state, tick)
+            RemoteBanner(state)
                 NowPanel(engine, state, tick, compact = true)
                 if (!state.settings.remoteMode) Queue(engine)
             }
@@ -255,6 +257,7 @@ private fun ShowLayout(engine: PlayerEngine, state: AppState, tick: Int, landsca
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusRow(state, tick, onToggleShow)
             PedalBanner(state, tick)
+            RemoteBanner(state)
             NowPanel(engine, state, tick, compact = false)
             Pads(engine, state, Modifier.weight(1f).fillMaxWidth(), rowHeight = null)
             if (!state.settings.remoteMode) Queue(engine)
@@ -298,6 +301,7 @@ private fun SetupLayout(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         StatusRow(state, tick, onToggleShow)
+        RemoteBanner(state)
         NowPanel(engine, state, tick, compact = false)
         Pads(engine, state, Modifier.fillMaxWidth(), rowHeight = 76.dp)
 
@@ -308,20 +312,7 @@ private fun SetupLayout(
         if (problemCount > 0) Banner(tr("Pre-show check: $problemCount problem(s), see below", "Vorab-Check: $problemCount Problem(e), siehe unten"), StopRed)
 
         if (state.settings.remoteMode) {
-            Section(tr("Music from another app", "Musik aus einer anderen App"), startOpen = true) {
-                Text(
-                    tr(
-                        "Choose the playlist in the other app (for example Spotify) and start it there once. The pedal and the buttons then control that app. " +
-                            "For a show, switch on the download of the playlist in that app, so that it plays without network.",
-                        "Die Playlist in der anderen App (zum Beispiel Spotify) auswählen und dort einmal starten. Das Pedal und die Buttons steuern dann diese App. " +
-                            "Für einen Auftritt in dieser App das Herunterladen der Playlist einschalten, dann läuft sie ohne Netz.",
-                    ),
-                    color = Dim, fontSize = 15.sp,
-                )
-                OutlinedButton(onClick = { state.updateSettings(state.settings.copy(remoteMode = false)) }, modifier = Modifier.padding(top = 8.dp)) {
-                    Text(tr("Use the own tracks again", "Wieder die eigenen Titel benutzen"))
-                }
-            }
+            Button(onClick = actions.openMusicApp, Modifier.fillMaxWidth()) { Text(tr("Open Spotify", "Spotify öffnen")) }
         } else Section(tr("Tracks", "Titel"), startOpen = true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = actions.importFiles) { Text(tr("Add files", "Dateien hinzufügen")) }
@@ -356,10 +347,11 @@ private fun SetupLayout(
             )
         }
 
+        Section(tr("Music source", "Musik-Quelle"), startOpen = state.settings.remoteMode) { MusicSourceSection(state, engine, actions) }
         Section(tr("Settings", "Einstellungen")) { SettingsSection(state) }
 
         Section(tr("Pedal mapping and layers", "Pedal-Belegung und Ebenen")) { MappingSection(state, input) }
-        Section(tr("Safety copy of the tracks", "Sicherungskopie der Titel")) {
+        if (!state.settings.remoteMode) Section(tr("Safety copy of the tracks", "Sicherungskopie der Titel")) {
             Text(
                 tr(
                     "The tracks are stored inside the player and stay there until the app is uninstalled or its " +
@@ -377,7 +369,7 @@ private fun SetupLayout(
             }
         }
 
-        Section(tr("Audio diagnostics (choppy sound)", "Audio-Diagnose (Ruckeln im Ton)")) { DiagnosticsSection(state, engine, tick) }
+        if (!state.settings.remoteMode) Section(tr("Audio diagnostics (choppy sound)", "Audio-Diagnose (Ruckeln im Ton)")) { DiagnosticsSection(state, engine, tick) }
         Section(tr("Pedal signal log (technical, English)", "Pedal-Signal-Protokoll (technisch, englisch)")) {
             Text(
                 tr(
@@ -501,6 +493,57 @@ private fun PedalBanner(state: AppState, tick: Int) {
         tr("Switch the pedal off and on.", "Pedal aus- und wieder einschalten.")
     }
     Banner(tr("PEDAL DISCONNECTED (${gone}s) – use the buttons. $how", "PEDAL GETRENNT ($gone s) – die Buttons benutzen. $how"), StopRed)
+}
+
+/** Orange banner in remote mode: the music did not start or pause, or the phone refused a volume change. */
+@Composable
+private fun RemoteBanner(state: AppState) {
+    val w = state.remoteWarning
+    if (state.settings.remoteMode && w != null) Banner(w, Color(0xFF9A5200))
+}
+
+/** Choice between the music of another app (default) and the player's own audio files. */
+@Composable
+private fun MusicSourceSection(state: AppState, engine: PlayerEngine, actions: ScreenActions) {
+    val s = state.settings
+    var testResult by remember { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((remote, label) in listOf(true to tr("Spotify / other app", "Spotify / andere App"), false to tr("Own audio files", "Eigene Audiodateien"))) {
+            val on = s.remoteMode == remote
+            Button(
+                onClick = { state.updateSettings(s.copy(remoteMode = remote)) },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (on) PlayGreen else Color(0xFF262626),
+                    contentColor = if (on) Color.Black else Color.White,
+                ),
+            ) { Text(label, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal, textAlign = TextAlign.Center) }
+        }
+    }
+    if (s.remoteMode) {
+        Text(
+            tr(
+                "The music is played by Spotify (or another music app). Choose the playlist there and start it once; the pedal and the buttons then control it. " +
+                    "For a show without network, switch on \"Download\" for the playlist in Spotify. Fade out and fade in change the phone volume in steps; there is no crossfade.",
+                "Die Musik spielt Spotify (oder eine andere Musik-App). Dort die Playlist auswählen und einmal starten; das Pedal und die Buttons steuern sie dann. " +
+                    "Für einen Auftritt ohne Netz in Spotify für die Playlist „Herunterladen“ einschalten. Ausblenden und Einblenden ändern die Handy-Lautstärke in Stufen; ein Überblenden gibt es nicht.",
+            ),
+            Modifier.padding(top = 8.dp), color = Dim, fontSize = 14.sp,
+        )
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = actions.openMusicApp) { Text(tr("Open Spotify", "Spotify öffnen")) }
+            OutlinedButton(onClick = { testResult = engine.remote.testVolume() }) { Text(tr("Test volume control", "Lautstärkeregelung testen")) }
+        }
+        if (testResult.isNotEmpty()) Text(testResult, Modifier.padding(top = 6.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    } else {
+        Text(
+            tr(
+                "The player plays audio files that are stored inside the app (tracks, backup, crossfade, automatic next track).",
+                "Der Player spielt Audiodateien, die in der App gespeichert sind (Titelliste, Sicherung, Überblenden, automatisch nächster Titel).",
+            ),
+            Modifier.padding(top = 8.dp), color = Dim, fontSize = 14.sp,
+        )
+    }
 }
 
 @Composable
@@ -755,16 +798,6 @@ private fun MappingSection(state: AppState, input: PedalInput) {
 private fun SettingsSection(state: AppState) {
     val context = LocalContext.current
     val s = state.settings
-    Toggle(tr("Music comes from another app (for example Spotify)", "Musik kommt aus einer anderen App (zum Beispiel Spotify)"), s.remoteMode) {
-        state.updateSettings(s.copy(remoteMode = it))
-    }
-    Text(
-        tr(
-            "The pedal then sends media keys to that app. Fade out and fade in change the phone volume in steps. No crossfade.",
-            "Das Pedal schickt dann Medientasten an diese App. Ausblenden und Einblenden ändern die Handy-Lautstärke in Stufen. Kein Überblenden.",
-        ),
-        color = Dim, fontSize = 13.sp,
-    )
     // Language: "auto" follows the phone's language.
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(tr("Language", "Sprache"), Modifier.weight(1f))
@@ -795,38 +828,40 @@ private fun SettingsSection(state: AppState) {
     Stepper(tr("Return to layer 1 after idle (0 = never)", "Zurück zu Ebene 1 nach Ruhe (0 = nie)"), if (s.layerTimeoutSec == 0) tr("never", "nie") else "${s.layerTimeoutSec} s",
         { state.updateSettings(s.copy(layerTimeoutSec = (s.layerTimeoutSec - 1).coerceAtLeast(0))) },
         { state.updateSettings(s.copy(layerTimeoutSec = (s.layerTimeoutSec + 1).coerceAtMost(120))) })
-    Toggle(tr("Next/Previous while playing starts the new track at once", "Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort"), s.switchWhilePlaying) {
-        state.updateSettings(s.copy(switchWhilePlaying = it))
-    }
-    Toggle(tr("Crossfade on Next/Previous while playing", "Überblenden bei Weiter/Zurück während der Wiedergabe"), s.crossfadeEnabled) {
-        state.updateSettings(s.copy(crossfadeEnabled = it))
-    }
-    if (s.crossfadeEnabled) {
-        Stepper(tr("Crossfade length", "Überblendzeit"), "%.1f s".format(s.crossfadeSeconds),
-            { state.updateSettings(s.copy(crossfadeSeconds = (s.crossfadeSeconds - 0.5f).coerceAtLeast(0.5f))) },
-            { state.updateSettings(s.copy(crossfadeSeconds = (s.crossfadeSeconds + 0.5f).coerceAtMost(15f))) })
-        Text(
-            tr(
-                "The crossfade only applies while a track plays and the setting \"Next/Previous while playing starts the new track at once\" is on.",
-                "Das Überblenden gilt nur, solange ein Titel spielt und „Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort“ eingeschaltet ist.",
-            ),
-            color = Dim, fontSize = 13.sp,
-        )
-    }
-    Toggle(tr("Start the next track automatically at the end of a track", "Nächsten Titel am Ende eines Titels automatisch starten"), s.autoAdvance) {
-        state.updateSettings(s.copy(autoAdvance = it))
-    }
-    if (s.autoAdvance) {
-        Text(
-            tr(
-                "With the crossfade switched on, the next track starts one crossfade length before the end (at most half of a short track). Without it, the next track starts when the current one ends.",
-                "Bei eingeschaltetem Überblenden beginnt der nächste Titel eine Überblendzeit vor dem Ende (bei kurzen Titeln höchstens die halbe Länge). Ohne Überblenden startet er, wenn der aktuelle endet.",
-            ),
-            color = Dim, fontSize = 13.sp,
-        )
-    }
-    Toggle(tr("After a track ends or fades out, select the next track", "Nach Ende oder Ausblenden den nächsten Titel auswählen"), s.cueNextAfterStop) {
-        state.updateSettings(s.copy(cueNextAfterStop = it))
+    if (!s.remoteMode) {
+        Toggle(tr("Next/Previous while playing starts the new track at once", "Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort"), s.switchWhilePlaying) {
+            state.updateSettings(s.copy(switchWhilePlaying = it))
+        }
+        Toggle(tr("Crossfade on Next/Previous while playing", "Überblenden bei Weiter/Zurück während der Wiedergabe"), s.crossfadeEnabled) {
+            state.updateSettings(s.copy(crossfadeEnabled = it))
+        }
+        if (s.crossfadeEnabled) {
+            Stepper(tr("Crossfade length", "Überblendzeit"), "%.1f s".format(s.crossfadeSeconds),
+                { state.updateSettings(s.copy(crossfadeSeconds = (s.crossfadeSeconds - 0.5f).coerceAtLeast(0.5f))) },
+                { state.updateSettings(s.copy(crossfadeSeconds = (s.crossfadeSeconds + 0.5f).coerceAtMost(15f))) })
+            Text(
+                tr(
+                    "The crossfade only applies while a track plays and the setting \"Next/Previous while playing starts the new track at once\" is on.",
+                    "Das Überblenden gilt nur, solange ein Titel spielt und „Weiter/Zurück während der Wiedergabe startet den neuen Titel sofort“ eingeschaltet ist.",
+                ),
+                color = Dim, fontSize = 13.sp,
+            )
+        }
+        Toggle(tr("Start the next track automatically at the end of a track", "Nächsten Titel am Ende eines Titels automatisch starten"), s.autoAdvance) {
+            state.updateSettings(s.copy(autoAdvance = it))
+        }
+        if (s.autoAdvance) {
+            Text(
+                tr(
+                    "With the crossfade switched on, the next track starts one crossfade length before the end (at most half of a short track). Without it, the next track starts when the current one ends.",
+                    "Bei eingeschaltetem Überblenden beginnt der nächste Titel eine Überblendzeit vor dem Ende (bei kurzen Titeln höchstens die halbe Länge). Ohne Überblenden startet er, wenn der aktuelle endet.",
+                ),
+                color = Dim, fontSize = 13.sp,
+            )
+        }
+        Toggle(tr("After a track ends or fades out, select the next track", "Nach Ende oder Ausblenden den nächsten Titel auswählen"), s.cueNextAfterStop) {
+            state.updateSettings(s.copy(cueNextAfterStop = it))
+        }
     }
     Toggle(tr("Reconnect the pedal automatically after a Bluetooth dropout", "Pedal nach einem Bluetooth-Abbruch automatisch wieder verbinden"), s.autoReconnect) {
         state.updateSettings(s.copy(autoReconnect = it))

@@ -114,7 +114,7 @@ data class Settings(
     /** Keep an automatic Bluetooth reconnect request open for the pedal (see [PedalLink]). */
     val autoReconnect: Boolean = true,
     /** The music is played by another app (for example Spotify); the pedal only sends media keys (see [RemoteMedia]). */
-    val remoteMode: Boolean = false,
+    val remoteMode: Boolean = true,
 )
 
 /**
@@ -198,6 +198,9 @@ class AppState(context: Context) {
 
     /** Music volume in percent, refreshed by the engine's watchdog. */
     var volumePercent by mutableIntStateOf(100)
+
+    /** Warning of remote mode (music did not start or pause, volume refused), shown as a red banner; null when none. */
+    var remoteWarning by mutableStateOf<String?>(null)
 
     /** Number of audio underruns (the player could not deliver audio fast enough) since the counter was last reset. */
     var underruns by mutableIntStateOf(0)
